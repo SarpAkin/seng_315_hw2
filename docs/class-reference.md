@@ -1,0 +1,149 @@
+# BankConnect Architecture & Class Reference Guide
+
+This document provides a detailed breakdown of every class and interface across the **BankConnect** solution (`BankConnect.Abstractions`, `BankConnect.Api`, and `BankConnect.Tests`). Use this guide both for team onboarding and for explaining the architecture during your live project presentation.
+
+---
+
+## 1. High-Level Request Lifecycle
+
+```text
+[SOAP Client / Browser UI / SoapUI]
+        │
+        │  HTTP POST /TransferService.svc (SOAP 1.1 XML Envelope)
+        ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ BankConnect.Api (ASP.NET Core + SoapCore Pipeline)                      │
+│                                                                         │
+│  1. Global Fallback Exception Middleware (Program.cs)                   │
+│  2. CorrelationIdMiddleware (reads/creates X-Correlation-ID + LogScope) │
+│  3. CORS Middleware (validates Origin + SOAPAction preflight)           │
+│  4. SoapCore Endpoint Middleware (deserializes XML -> Request Contract) │
+│  5. Service Class (CustomerService / AccountService / TransferService)  │
+│       ├─► RequestValidator (validates IBAN, GUID, Amount, Currency...)  │
+│       ├─► Repository / Publisher Interfaces (BankConnect.Abstractions)  │
+│       └─► Throws BankFaultException on domain/validation error          │
+│  6. BankFaultExceptionTransformer (converts exceptions -> SOAP Fault)   │
+└─────────────────────────────────────────────────────────────────────────┘
+        │                                           │
+        ▼                                           ▼
+┌──────────────────────────────┐     ┌────────────────────────────────────┐
+│ Data Layer (Teammate / Stub) │     │ Messaging Layer (Teammate / Stub)  │
+│  - ICustomerRepository       │     │  - ITransferRequestPublisher       │
+│  - IAccountRepository        │     │    (Azure Service Bus Queue/Topic) │
+│  - ITransactionRepository    │     └────────────────────────────────────┘
+└──────────────────────────────┘
+```
+
+---
+
+## 2. `BankConnect.Abstractions` Project
+**Purpose**: The shared contract boundary between your SOAP API layer and your teammates' layers (**Data Layer** using EF Core and **Messaging Layer** using Azure Service Bus). It has **zero external dependencies** so any project can reference it cleanly.
+
+### 2.1 Interfaces (`BankConnect.Abstractions/Interfaces/`)
+
+| Interface | File | Job & Purpose | Who Implements It |
+| --- | --- | --- | --- |
+| **`ICustomerRepository`** | `Interfaces/ICustomerRepository.cs` | Defines async CRUD operations for customers (`CreateAsync`, `GetByIdAsync`, `GetByEmailAsync`, `UpdateAsync`). Returns plain `CustomerDto` objects rather than EF Core entities so database internals never leak into the SOAP API layer. | **Data Team** (EF Core) / Stubbed by `InMemoryCustomerRepository` |
+| **`IAccountRepository`** | `Interfaces/IAccountRepository.cs` | Defines async operations for bank accounts (`CreateAsync`, `GetByIbanAsync`, `GetByCustomerIdAsync`). Used by `AccountService` to open accounts and query balances, and by `TransferService` to verify that `FromIban` and `ToIban` exist before accepting a transfer. | **Data Team** (EF Core) / Stubbed by `InMemoryAccountRepository` |
+| **`ITransactionRepository`** | `Interfaces/ITransactionRepository.cs` | Defines async operations for transfer transactions: `GetByIdempotencyKeyAsync` (for deduplicating retried requests), `CreatePendingAsync` (persists a new `PENDING` transfer without moving money), `GetByIdAsync` (for `GetTransferStatus`), and `GetHistoryAsync` (for filtered transaction history). | **Data Team** (EF Core) / Stubbed by `InMemoryTransactionRepository` |
+| **`ITransferRequestPublisher`** | `Interfaces/ITransferRequestPublisher.cs` | Defines a single method `PublishAsync(TransferRequestMessage msg, CancellationToken ct)` that sends an accepted transfer command to Azure Service Bus so the background worker can move funds asynchronously. | **Messaging Team** (Azure Service Bus) / Stubbed by `LoggingTransferRequestPublisher` |
+
+### 2.2 Shared DTOs (`BankConnect.Abstractions/Models/`)
+
+| Class | File | Job & Purpose |
+| --- | --- | --- |
+| **`CustomerDto`** | `Models/CustomerDto.cs` | Plain data container representing a customer (`CustomerId`, `FirstName`, `LastName`, `Email`, `PhoneNumber`, `CreatedAt`, `UpdatedAt`). |
+| **`AccountDto`** | `Models/AccountDto.cs` | Plain data container representing a bank account (`AccountId`, `CustomerId`, `Iban`, `Currency`, `Balance`, `Status`, `CreatedAt`, `UpdatedAt`). |
+| **`TransactionDto`** | `Models/TransactionDto.cs` | Plain data container representing a money transfer record (`TransactionId`, `IdempotencyKey`, `FromIban`, `ToIban`, `Amount`, `Currency`, `Description`, `Status`, `FailureReason`, `CreatedAt`, `UpdatedAt`). |
+| **`TransactionHistoryFilterDto`** | `Models/TransactionHistoryFilterDto.cs` | Encapsulates search criteria for `ITransactionRepository.GetHistoryAsync`: `CustomerId`, `Iban`, optional `FromDate`, optional `ToDate`, and optional `Status`. |
+| **`TransferRequestMessage`** | `Models/TransferRequestMessage.cs` | The message contract sent over Azure Service Bus when `TransferMoney` creates a `PENDING` transaction. Includes `CorrelationId` so the background consumer logs can be correlated with the initial SOAP request. |
+
+---
+
+## 3. `BankConnect.Api` Project
+**Purpose**: Hosts the ASP.NET Core web application, configures CORS and middleware, defines the WCF/SoapCore `[ServiceContract]` and `[DataContract]` schemas, validates inputs, maps exceptions to SOAP 1.1 Faults, and provides temporary in-memory stubs.
+
+### 3.1 Application Entry Point (`Program.cs`)
+- **`Program`** (`BankConnect.Api/Program.cs`):
+  - **Job**: Configures Dependency Injection (DI) and the HTTP middleware pipeline.
+  - **Key Responsibilities**:
+    1. Reads `Cors:AllowedOrigins` from `appsettings.json` and registers `"SoapCorsPolicy"` allowing `POST`, `GET`, `OPTIONS` and headers `Content-Type`, `SOAPAction`, and `X-Correlation-ID`.
+    2. Registers SoapCore (`AddSoapCore()`) and registers `BankFaultExceptionTransformer` as `IFaultExceptionTransformer`.
+    3. Registers `ICustomerService`, `IAccountService`, and `ITransferService` with Scoped lifetime.
+    4. Calls `builder.Services.AddInMemoryStubs()` (which your teammates will later replace with their EF Core and Service Bus registration calls).
+    5. Adds a global fallback middleware around the pipeline so any unexpected non-SOAP pipeline crash still returns a clean SOAP 1.1 `<s:Fault>` (`INTERNAL_ERROR`) built via `SoapEnvelopeBuilder.BuildFaultEnvelope(...)`.
+    6. Registers `CorrelationIdMiddleware`, short-circuits browser `OPTIONS` preflight requests with `204 No Content`, and mounts `/CustomerService.svc`, `/AccountService.svc`, and `/TransferService.svc` using `SoapSerializer.DataContractSerializer`.
+
+---
+
+### 3.2 Shared SOAP Classes & Contracts (`BankConnect.Api/Contracts/`)
+
+| Class / Interface | File | Job & Purpose |
+| --- | --- | --- |
+| **`SoapConstants`** | `Contracts/SoapConstants.cs` | **Centralized SOAP Constants**: Eliminates hardcoded string repetition across the project. Holds `Soap11EnvelopeNamespace`, service XML namespaces (`Namespaces.Customer`, `Account`, `Transfer`, `Faults`), endpoint routes (`Endpoints.CustomerService`, etc.), service names (`ServiceNames`), and helper methods (`Actions.ForCustomer(...)`, `ForAccount(...)`, `ForTransfer(...)`) that construct standard `SOAPAction` header URIs. |
+| **`SoapEnvelopeBuilder`** | `Contracts/SoapEnvelopeBuilder.cs` | **Reusable SOAP 1.1 Envelope Builder**: Programmatically builds valid SOAP 1.1 `<soapenv:Envelope>`, `<soapenv:Header>`, `<soapenv:Body>`, and `<s:Fault>` XML documents using `XDocument` and `DataContractSerializer`. Prevents repetitive raw XML string templates when generating fault responses or sending SOAP requests in integration tests. |
+| **`SoapHeaderData`** | `Contracts/SoapEnvelopeBuilder.cs` | Represents optional SOAP `<Header>` metadata (such as `CorrelationId`) that can be serialized into the `<soapenv:Header>` block by `SoapEnvelopeBuilder`. |
+| **`ICustomerService`** & Customer Contracts | `Contracts/CustomerContracts.cs` | Defines the `[ServiceContract]` for `CustomerService` (`http://bankconnect.example/customer`) and explicit request/response `[DataContract]` classes: `CreateCustomerRequest`, `CreateCustomerResponse`, `GetCustomerRequest`, `GetCustomerResponse`, `UpdateCustomerRequest`, `UpdateCustomerResponse`, and `CustomerContract`. Every `[DataMember]` has explicit `Name`, `Order`, and `IsRequired` attributes so the generated WSDL is deterministic and clean. |
+| **`IAccountService`** & Account Contracts | `Contracts/AccountContracts.cs` | Defines the `[ServiceContract]` for `AccountService` (`http://bankconnect.example/account`) and explicit request/response `[DataContract]` classes: `OpenAccountRequest`, `OpenAccountResponse`, `GetBalanceRequest`, `GetBalanceResponse`, `GetAccountsByCustomerRequest`, `GetAccountsByCustomerResponse`, and `AccountContract`. |
+| **`ITransferService`** & Transfer Contracts | `Contracts/TransferContracts.cs` | Defines the `[ServiceContract]` for `TransferService` (`http://bankconnect.example/transfer`) and explicit request/response `[DataContract]` classes: `TransferMoneyRequest`, `TransferMoneyResponse`, `GetTransferStatusRequest`, `GetTransferStatusResponse`, `GetTransactionHistoryRequest`, `GetTransactionHistoryResponse`, and `TransactionItemContract`. |
+
+---
+
+### 3.3 Faults & Error Handling (`BankConnect.Api/Faults/`)
+
+| Class | File | Job & Purpose |
+| --- | --- | --- |
+| **`BankFault`** | `Faults/BankFault.cs` | The `[DataContract]` serialized inside the `<detail>` element of a SOAP 1.1 Fault (`http://bankconnect.example/faults`). Contains `Code` (machine-readable error code), `Message` (human-readable explanation), and `CorrelationId` (request trace ID). Attached to every operation via `[FaultContract(typeof(BankFault))]` so SoapUI imports the fault schema from the WSDL. |
+| **`BankFaultCodes`** | `Faults/BankFaultCodes.cs` | Static constants for all allowed fault codes: `INVALID_AMOUNT`, `ACCOUNT_NOT_FOUND`, `CUSTOMER_NOT_FOUND`, `DUPLICATE_REQUEST`, `VALIDATION_ERROR`, and `INTERNAL_ERROR`. |
+| **`BankFaultException`** | `Faults/BankFaultException.cs` | Custom domain/validation exception thrown by `RequestValidator` and the SOAP service classes whenever a business rule or input check fails. Carries the `Code` and `Message`. |
+| **`BankFaultExceptionTransformer`** | `Faults/BankFaultExceptionTransformer.cs` | Implements SoapCore's `IFaultExceptionTransformer`. Intercepts any exception thrown during a SOAP operation:<br>1. Unwraps `TargetInvocationException` if present.<br>2. If the exception is a `BankFaultException`, logs a warning and populates a `BankFault` with its `Code`, `Message`, and current `CorrelationId`.<br>3. If the exception is any unexpected runtime error (e.g., database timeout or null reference), logs the full error privately and returns a generic `BankFault` with `Code = INTERNAL_ERROR` and `"An unexpected internal error occurred."` so stack traces and internal class names are **never leaked** to clients.<br>4. Wraps the `BankFault` in `FaultException<BankFault>` and delegates XML serialization to SoapCore's `DefaultFaultExceptionTransformer<CustomMessage>`. |
+
+---
+
+### 3.4 Validation (`BankConnect.Api/Validation/`)
+
+| Class | File | Job & Purpose |
+| --- | --- | --- |
+| **`RequestValidator`** | `Validation/RequestValidator.cs` | Centralized static input validator used by all three SOAP services before calling repositories. Validates:<br>• **`EnsureNotNull`**: Ensures the request body is not null (`VALIDATION_ERROR`).<br>• **`ValidateRequiredString`**: Rejects null/empty strings (`VALIDATION_ERROR`).<br>• **`ValidateRequiredGuid`**: Ensures `CustomerId`, `TransactionId`, and `IdempotencyKey` are valid non-empty GUIDs (`VALIDATION_ERROR`).<br>• **`ValidateEmail`**: Validates email syntax with a compiled regex (`VALIDATION_ERROR`).<br>• **`ValidateIban`**: Strips spaces, uppercases, checks length (15–34 chars) and ISO IBAN structure (`^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$`) (`VALIDATION_ERROR`).<br>• **`ValidateCurrency`**: Restricts currency to `TRY`, `USD`, or `EUR` (`VALIDATION_ERROR`).<br>• **`ValidatePositiveAmount`**: Rejects `Amount <= 0` with **`INVALID_AMOUNT`**.<br>• **`ValidateInitialDeposit`**: Rejects negative initial deposits with **`INVALID_AMOUNT`**.<br>• **`ValidateDistinctIbans`**: Rejects transfers where `FromIban == ToIban` (`VALIDATION_ERROR`).<br>• **`ValidateOptionalStatus`**: Validates optional transaction status filters (`PENDING`, `COMPLETED`, `FAILED`). |
+
+---
+
+### 3.5 Middleware (`BankConnect.Api/Middleware/`)
+
+| Class | File | Job & Purpose |
+| --- | --- | --- |
+| **`CorrelationIdMiddleware`** | `Middleware/CorrelationIdMiddleware.cs` | Per-request ASP.NET Core middleware that:<br>1. Reads `X-Correlation-ID` from the incoming HTTP request header, or generates a new GUID if absent.<br>2. Stores the correlation ID in `HttpContext.Items` and an `AsyncLocal<string?>` (`CurrentCorrelationId`) so services and `BankFaultExceptionTransformer` can access it without coupling to `HttpContext`.<br>3. Echoes `X-Correlation-ID` back in the HTTP response headers.<br>4. Opens an `ILogger.BeginScope` with `CorrelationId` so all log entries for that SOAP call carry the same trace ID. |
+
+---
+
+### 3.6 SOAP Service Implementations (`BankConnect.Api/Services/`)
+
+| Class | File | Job & Purpose |
+| --- | --- | --- |
+| **`CustomerService`** | `Services/CustomerService.cs` | Implements `ICustomerService` (`/CustomerService.svc`):<br>• **`CreateCustomerAsync`**: Validates name, email, and phone; checks `ICustomerRepository.GetByEmailAsync` to prevent duplicate email registration (`DUPLICATE_REQUEST`); persists and returns the new customer.<br>• **`GetCustomerAsync`**: Validates `CustomerId` as a GUID and retrieves the customer or throws `CUSTOMER_NOT_FOUND`.<br>• **`UpdateCustomerAsync`**: Validates inputs, verifies the customer exists (`CUSTOMER_NOT_FOUND`), ensures the updated email doesn't collide with another customer (`DUPLICATE_REQUEST`), and updates the record. |
+| **`AccountService`** | `Services/AccountService.cs` | Implements `IAccountService` (`/AccountService.svc`):<br>• **`OpenAccountAsync`**: Validates `CustomerId`, `Currency` (`TRY`/`USD`/`EUR`), and `InitialDeposit >= 0`; verifies the customer exists (`CUSTOMER_NOT_FOUND`); generates a 26-character Turkish IBAN; persists and returns the new `ACTIVE` account.<br>• **`GetBalanceAsync`**: Validates IBAN format and returns the account's current balance, currency, status, and timestamp (or throws `ACCOUNT_NOT_FOUND`).<br>• **`GetAccountsByCustomerAsync`**: Validates `CustomerId`, verifies the customer exists, and returns all accounts owned by that customer. |
+| **`TransferService`** | `Services/TransferService.cs` | Implements `ITransferService` (`/TransferService.svc`):<br>• **`TransferMoneyAsync`**:<br>  1. Validates `IdempotencyKey` (non-empty GUID), `FromIban`, `ToIban` (`FromIban != ToIban`), `Amount > 0`, and `Currency`.<br>  2. **Idempotency check**: Queries `ITransactionRepository.GetByIdempotencyKeyAsync`. If a transaction already exists for that key, immediately returns the existing `TransactionId` and `Status` without creating a duplicate or republishing a message.<br>  3. Verifies both `FromIban` and `ToIban` exist in `IAccountRepository` (throws `ACCOUNT_NOT_FOUND` otherwise).<br>  4. Calls `ITransactionRepository.CreatePendingAsync` to store a `PENDING` transaction (**does not modify account balances**).<br>  5. Publishes a `TransferRequestMessage` (including `CorrelationId`) via `ITransferRequestPublisher.PublishAsync` and returns `TransactionId` + `Status = "PENDING"`.<br>• **`GetTransferStatusAsync`**: Validates `TransactionId` and returns `Status` (`PENDING`/`COMPLETED`/`FAILED`) and `FailureReason`.<br>• **`GetTransactionHistoryAsync`**: Validates that either `CustomerId` or `Iban` is supplied, validates optional date range (`FromDate <= ToDate`) and optional `Status`, verifies the referenced customer/account exists, and returns matching transactions. |
+
+---
+
+### 3.7 Temporary In-Memory Stubs (`BankConnect.Api/Stubs/`)
+
+| Class | File | Job & Purpose |
+| --- | --- | --- |
+| **`InMemoryCustomerRepository`** | `Stubs/InMemoryCustomerRepository.cs` | Thread-safe (`ConcurrentDictionary`) in-memory implementation of `ICustomerRepository`. Pre-seeds two demo customers (`DemoCustomer1Id = 11111111-1111-1111-1111-111111111111` Ayse Yilmaz and `DemoCustomer2Id = 22222222-2222-2222-2222-222222222222` Mehmet Kaya) so the API can be tested immediately in SoapUI. |
+| **`InMemoryAccountRepository`** | `Stubs/InMemoryAccountRepository.cs` | Thread-safe in-memory implementation of `IAccountRepository`. Pre-seeds three demo accounts (`TR330006100519786457841326` with `25000 TRY`, `TR330006100519786457841327` with `1500 USD`, and `TR330006100519786457841328` with `12000 TRY`). |
+| **`InMemoryTransactionRepository`** | `Stubs/InMemoryTransactionRepository.cs` | Thread-safe in-memory implementation of `ITransactionRepository`. Enforces idempotency by indexing transactions by both `TransactionId` and `IdempotencyKey`, and pre-seeds one `COMPLETED` demo transaction (`cccccccc-1111-1111-1111-111111111111`). |
+| **`LoggingTransferRequestPublisher`** | `Stubs/LoggingTransferRequestPublisher.cs` | Fake implementation of `ITransferRequestPublisher` that logs every published `TransferRequestMessage` via `ILogger` and stores them in an in-memory queue (`PublishedMessages`) so unit tests can assert that messages were published accurately. |
+| **`StubServiceCollectionExtensions`** | `Stubs/StubServiceCollectionExtensions.cs` | Provides the single extension method `AddInMemoryStubs(this IServiceCollection services)` that registers all four stubs in DI. Makes swapping stubs for the real EF Core and Azure Service Bus implementations a one-line change in `Program.cs`. |
+
+---
+
+## 4. `BankConnect.Tests` Project
+**Purpose**: Automated xUnit test suite verifying unit-level validation and service logic as well as full HTTP/SOAP 1.1 endpoint behavior.
+
+| Class | File | Job & Purpose |
+| --- | --- | --- |
+| **`ValidationTests`** | `BankConnect.Tests/ValidationTests.cs` | Unit tests for `RequestValidator`: tests positive/zero/negative amounts (`INVALID_AMOUNT`), supported/unsupported currencies, valid/invalid IBAN formats, identical `FromIban`/`ToIban`, GUID validation for `IdempotencyKey`, and email syntax validation. |
+| **`TransferServiceTests`** | `BankConnect.Tests/TransferServiceTests.cs` | Unit tests for `TransferService` using the in-memory stubs: verifies that `TransferMoneyAsync` creates a `PENDING` transaction, publishes exactly one `TransferRequestMessage`, leaves account balances untouched, returns the existing `TransactionId` when the same `IdempotencyKey` is sent twice, and throws `ACCOUNT_NOT_FOUND` when an IBAN does not exist. |
+| **`SoapEndpointIntegrationTests`** | `BankConnect.Tests/SoapEndpointIntegrationTests.cs` | Full in-memory HTTP integration tests using `WebApplicationFactory<Program>` and `SoapEnvelopeBuilder`:<br>• Verifies `/CustomerService.svc?wsdl`, `/AccountService.svc?wsdl`, and `/TransferService.svc?wsdl` return valid WSDL XML documents.<br>• Verifies SOAP 1.1 `CreateCustomer` and `GetBalance` requests and `X-Correlation-ID` response header propagation.<br>• Verifies that sending a negative transfer amount returns an HTTP 500 SOAP 1.1 Fault containing `<detail><BankFault><Code>INVALID_AMOUNT</Code>...`.<br>• Verifies that an unexpected repository exception is transformed into a generic `INTERNAL_ERROR` SOAP Fault without leaking exception class names or stack traces.<br>• Verifies CORS preflight (`OPTIONS`) requests with `Origin` and `SOAPAction` headers. |
+

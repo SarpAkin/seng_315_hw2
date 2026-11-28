@@ -1,0 +1,115 @@
+using System.Text;
+using BankConnect.Api.Contracts;
+using BankConnect.Api.Faults;
+using BankConnect.Api.Middleware;
+using BankConnect.Api.Services;
+using BankConnect.Api.Stubs;
+using SoapCore;
+using SoapCore.Extensibility;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// 1. Configure CORS for browser-based UI clients calling SOAP endpoints (including SOAPAction preflight headers)
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("SoapCorsPolicy", policy =>
+    {
+        if (allowedOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedOrigins);
+        }
+        else
+        {
+            policy.AllowAnyOrigin();
+        }
+
+        policy.WithMethods("GET", "POST", "OPTIONS")
+              .WithHeaders("Content-Type", "SOAPAction", "X-Correlation-ID", "Accept", "Authorization")
+              .WithExposedHeaders(CorrelationIdMiddleware.HeaderName);
+    });
+});
+
+// 2. Register SoapCore and custom FaultExceptionTransformer so domain and unexpected errors return SOAP 1.1 BankFaults
+builder.Services.AddSoapCore();
+builder.Services.AddSingleton<IFaultExceptionTransformer, BankFaultExceptionTransformer>();
+
+// 3. Register SOAP Service implementations
+builder.Services.AddScoped<ICustomerService, CustomerService>();
+builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<ITransferService, TransferService>();
+
+// 4. Register temporary in-memory stubs for Data (EF Core) and Messaging (Azure Service Bus) layers
+builder.Services.AddInMemoryStubs();
+
+var app = builder.Build();
+
+// 5. Global fallback exception handler middleware (catches any non-SOAP pipeline error and returns generic INTERNAL_ERROR SOAP Fault)
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (Exception ex)
+    {
+        var logger = context.RequestServices.GetRequiredService<ILogger<Program>>();
+        var correlationId = CorrelationIdMiddleware.CurrentCorrelationId.Value ?? context.TraceIdentifier;
+        logger.LogError(ex, "Unhandled HTTP pipeline exception. CorrelationId={CorrelationId}", correlationId);
+
+        if (!context.Response.HasStarted)
+        {
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.ContentType = "text/xml; charset=utf-8";
+
+            var faultXml = SoapEnvelopeBuilder.BuildFaultEnvelope(new BankFault
+            {
+                Code = BankFaultCodes.InternalError,
+                Message = "An unexpected internal error occurred.",
+                CorrelationId = correlationId
+            });
+
+            await context.Response.WriteAsync(faultXml, Encoding.UTF8);
+        }
+    }
+});
+
+// 6. Per-request CorrelationId middleware (propagates X-Correlation-ID and attaches logging scope)
+app.UseMiddleware<CorrelationIdMiddleware>();
+
+app.UseRouting();
+app.UseCors("SoapCorsPolicy");
+
+// Short-circuit CORS preflight OPTIONS requests on SOAP endpoints with 204 No Content
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsOptions(context.Request.Method))
+    {
+        context.Response.StatusCode = StatusCodes.Status204NoContent;
+        return;
+    }
+
+    await next();
+});
+
+// 7. Map SOAP 1.1 Endpoints with DataContractSerializer and ?wsdl generation
+var appBuilder = (IApplicationBuilder)app;
+
+appBuilder.UseSoapEndpoint<ICustomerService>(
+    SoapConstants.Endpoints.CustomerService,
+    new SoapEncoderOptions { WriteEncoding = Encoding.UTF8 },
+    SoapSerializer.DataContractSerializer);
+
+appBuilder.UseSoapEndpoint<IAccountService>(
+    SoapConstants.Endpoints.AccountService,
+    new SoapEncoderOptions { WriteEncoding = Encoding.UTF8 },
+    SoapSerializer.DataContractSerializer);
+
+appBuilder.UseSoapEndpoint<ITransferService>(
+    SoapConstants.Endpoints.TransferService,
+    new SoapEncoderOptions { WriteEncoding = Encoding.UTF8 },
+    SoapSerializer.DataContractSerializer);
+
+app.Run();
+
+public partial class Program { }
