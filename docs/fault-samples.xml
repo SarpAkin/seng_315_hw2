@@ -1,0 +1,122 @@
+<!-- =========================================================================
+     BankConnect - Sample SOAP 1.1 Fault Requests & Responses
+     Fault Namespace: http://bankconnect.example/faults
+     ========================================================================= -->
+
+<!-- Example 1: INVALID_AMOUNT Fault (Amount <= 0 in TransferMoney)
+     Endpoint:   http://localhost:5080/TransferService.svc
+     SOAPAction: http://bankconnect.example/transfer/TransferService/TransferMoney -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:trn="http://bankconnect.example/transfer">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <trn:TransferMoney>
+      <trn:request>
+        <trn:IdempotencyKey>e12a34b5-6789-4012-9345-6789abcdef01</trn:IdempotencyKey>
+        <trn:FromIban>TR330006100519786457841326</trn:FromIban>
+        <trn:ToIban>TR330006100519786457841328</trn:ToIban>
+        <trn:Amount>-100.00</trn:Amount>
+        <trn:Currency>TRY</trn:Currency>
+      </trn:request>
+    </trn:TransferMoney>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+<!-- Example 1 Response: HTTP 500 Internal Server Error (SOAP 1.1 Fault with BankFault detail) -->
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <s:Body>
+    <s:Fault>
+      <faultcode>s:Client</faultcode>
+      <faultstring>Transfer amount must be greater than zero.</faultstring>
+      <detail>
+        <BankFault xmlns="http://bankconnect.example/faults"
+                   xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+          <Code>INVALID_AMOUNT</Code>
+          <Message>Transfer amount must be greater than zero.</Message>
+          <CorrelationId>7f9c2ba0-12a4-4e82-9a11-88c31a5e1099</CorrelationId>
+        </BankFault>
+      </detail>
+    </s:Fault>
+  </s:Body>
+</s:Envelope>
+
+<!-- ========================================================================= -->
+
+<!-- Example 2: ACCOUNT_NOT_FOUND Fault (Unknown IBAN in GetBalance)
+     Endpoint:   http://localhost:5080/AccountService.svc
+     SOAPAction: http://bankconnect.example/account/AccountService/GetBalance -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:acc="http://bankconnect.example/account">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <acc:GetBalance>
+      <acc:request>
+        <acc:Iban>TR330006109999999999999999</acc:Iban>
+      </acc:request>
+    </acc:GetBalance>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+<!-- Example 2 Response: HTTP 500 Internal Server Error (SOAP 1.1 Fault with BankFault detail) -->
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <s:Body>
+    <s:Fault>
+      <faultcode>s:Client</faultcode>
+      <faultstring>Account with IBAN 'TR330006109999999999999999' was not found.</faultstring>
+      <detail>
+        <BankFault xmlns="http://bankconnect.example/faults"
+                   xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+          <Code>ACCOUNT_NOT_FOUND</Code>
+          <Message>Account with IBAN 'TR330006109999999999999999' was not found.</Message>
+          <CorrelationId>4a19d002-77b1-4b55-8210-3391e8bc2201</CorrelationId>
+        </BankFault>
+      </detail>
+    </s:Fault>
+  </s:Body>
+</s:Envelope>
+
+<!-- ========================================================================= -->
+
+<!-- Example 3: VALIDATION_ERROR Fault (FromIban == ToIban in TransferMoney)
+     Endpoint:   http://localhost:5080/TransferService.svc
+     SOAPAction: http://bankconnect.example/transfer/TransferService/TransferMoney -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:trn="http://bankconnect.example/transfer">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <trn:TransferMoney>
+      <trn:request>
+        <trn:IdempotencyKey>e12a34b5-6789-4012-9345-6789abcdef02</trn:IdempotencyKey>
+        <trn:FromIban>TR330006100519786457841326</trn:FromIban>
+        <trn:ToIban>TR330006100519786457841326</trn:ToIban>
+        <trn:Amount>100.00</trn:Amount>
+        <trn:Currency>TRY</trn:Currency>
+      </trn:request>
+    </trn:TransferMoney>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+<!-- Example 3 Response: HTTP 500 Internal Server Error -->
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <s:Body>
+    <s:Fault>
+      <faultcode>s:Client</faultcode>
+      <faultstring>Source IBAN (FromIban) and destination IBAN (ToIban) cannot be the same.</faultstring>
+      <detail>
+        <BankFault xmlns="http://bankconnect.example/faults"
+                   xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+          <Code>VALIDATION_ERROR</Code>
+          <Message>Source IBAN (FromIban) and destination IBAN (ToIban) cannot be the same.</Message>
+          <CorrelationId>c3f11800-88e9-4120-a119-991a002b7712</CorrelationId>
+        </BankFault>
+      </detail>
+    </s:Fault>
+  </s:Body>
+</s:Envelope>
+

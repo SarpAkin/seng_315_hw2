@@ -1,0 +1,125 @@
+<!-- =========================================================================
+     BankConnect - AccountService Sample SOAP 1.1 Requests & Responses
+     Endpoint: http://localhost:5080/AccountService.svc
+     WSDL:     http://localhost:5080/AccountService.svc?wsdl
+     ========================================================================= -->
+
+<!-- 1. OpenAccount - Request
+     SOAPAction: http://bankconnect.example/account/AccountService/OpenAccount -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:acc="http://bankconnect.example/account">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <acc:OpenAccount>
+      <acc:request>
+        <acc:CustomerId>11111111-1111-1111-1111-111111111111</acc:CustomerId>
+        <acc:Currency>EUR</acc:Currency>
+        <acc:InitialDeposit>1000.00</acc:InitialDeposit>
+      </acc:request>
+    </acc:OpenAccount>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+<!-- 1. OpenAccount - Response -->
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <s:Body>
+    <OpenAccountResponse xmlns="http://bankconnect.example/account">
+      <OpenAccountResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+        <Account>
+          <AccountId>7c9e6679-7425-40de-944b-e07fc1f90ae7</AccountId>
+          <CustomerId>11111111-1111-1111-1111-111111111111</CustomerId>
+          <Iban>TR330006101425364758697081</Iban>
+          <Currency>EUR</Currency>
+          <Balance>1000.00</Balance>
+          <Status>ACTIVE</Status>
+          <CreatedAt>2026-11-28T16:40:00Z</CreatedAt>
+        </Account>
+      </OpenAccountResult>
+    </OpenAccountResponse>
+  </s:Body>
+</s:Envelope>
+
+<!-- ========================================================================= -->
+
+<!-- 2. GetBalance - Request (using pre-seeded DemoAccount1TryIban)
+     SOAPAction: http://bankconnect.example/account/AccountService/GetBalance -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:acc="http://bankconnect.example/account">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <acc:GetBalance>
+      <acc:request>
+        <acc:Iban>TR330006100519786457841326</acc:Iban>
+      </acc:request>
+    </acc:GetBalance>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+<!-- 2. GetBalance - Response -->
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <s:Body>
+    <GetBalanceResponse xmlns="http://bankconnect.example/account">
+      <GetBalanceResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+        <Iban>TR330006100519786457841326</Iban>
+        <Balance>25000.00</Balance>
+        <Currency>TRY</Currency>
+        <Status>ACTIVE</Status>
+        <UpdatedAt>2026-01-15T09:30:00Z</UpdatedAt>
+      </GetBalanceResult>
+    </GetBalanceResponse>
+  </s:Body>
+</s:Envelope>
+
+<!-- ========================================================================= -->
+
+<!-- 3. GetAccountsByCustomer - Request
+     SOAPAction: http://bankconnect.example/account/AccountService/GetAccountsByCustomer -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:acc="http://bankconnect.example/account">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <acc:GetAccountsByCustomer>
+      <acc:request>
+        <acc:CustomerId>11111111-1111-1111-1111-111111111111</acc:CustomerId>
+      </acc:request>
+    </acc:GetAccountsByCustomer>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+<!-- 3. GetAccountsByCustomer - Response -->
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <s:Body>
+    <GetAccountsByCustomerResponse xmlns="http://bankconnect.example/account">
+      <GetAccountsByCustomerResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+        <CustomerId>11111111-1111-1111-1111-111111111111</CustomerId>
+        <Accounts>
+          <Account>
+            <AccountId>aaaaaaaa-1111-1111-1111-111111111111</AccountId>
+            <CustomerId>11111111-1111-1111-1111-111111111111</CustomerId>
+            <Iban>TR330006100519786457841326</Iban>
+            <Currency>TRY</Currency>
+            <Balance>25000.00</Balance>
+            <Status>ACTIVE</Status>
+            <CreatedAt>2026-01-15T09:30:00Z</CreatedAt>
+          </Account>
+          <Account>
+            <AccountId>aaaaaaaa-2222-2222-2222-222222222222</AccountId>
+            <CustomerId>11111111-1111-1111-1111-111111111111</CustomerId>
+            <Iban>TR330006100519786457841327</Iban>
+            <Currency>USD</Currency>
+            <Balance>1500.00</Balance>
+            <Status>ACTIVE</Status>
+            <CreatedAt>2026-01-15T09:30:00Z</CreatedAt>
+          </Account>
+        </Accounts>
+      </GetAccountsByCustomerResult>
+    </GetAccountsByCustomerResponse>
+  </s:Body>
+</s:Envelope>
+

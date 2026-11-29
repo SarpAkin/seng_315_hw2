@@ -1,0 +1,115 @@
+<!-- =========================================================================
+     BankConnect - TransferService Sample SOAP 1.1 Requests & Responses
+     Endpoint: http://localhost:5080/TransferService.svc
+     WSDL:     http://localhost:5080/TransferService.svc?wsdl
+     ========================================================================= -->
+
+<!-- 1. TransferMoney - Request
+     SOAPAction: http://bankconnect.example/transfer/TransferService/TransferMoney -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:trn="http://bankconnect.example/transfer">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <trn:TransferMoney>
+      <trn:request>
+        <trn:IdempotencyKey>f47ac10b-58cc-4372-a567-0e02b2c3d479</trn:IdempotencyKey>
+        <trn:FromIban>TR330006100519786457841326</trn:FromIban>
+        <trn:ToIban>TR330006100519786457841328</trn:ToIban>
+        <trn:Amount>1250.00</trn:Amount>
+        <trn:Currency>TRY</trn:Currency>
+        <trn:Description>Invoice #2026-114</trn:Description>
+      </trn:request>
+    </trn:TransferMoney>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+<!-- 1. TransferMoney - Response (Returns immediately with PENDING status) -->
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <s:Body>
+    <TransferMoneyResponse xmlns="http://bankconnect.example/transfer">
+      <TransferMoneyResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+        <TransactionId>9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d</TransactionId>
+        <Status>PENDING</Status>
+        <CreatedAt>2026-11-28T16:45:00Z</CreatedAt>
+      </TransferMoneyResult>
+    </TransferMoneyResponse>
+  </s:Body>
+</s:Envelope>
+
+<!-- ========================================================================= -->
+
+<!-- 2. GetTransferStatus - Request (using pre-seeded DemoCompletedTransactionId)
+     SOAPAction: http://bankconnect.example/transfer/TransferService/GetTransferStatus -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:trn="http://bankconnect.example/transfer">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <trn:GetTransferStatus>
+      <trn:request>
+        <trn:TransactionId>cccccccc-1111-1111-1111-111111111111</trn:TransactionId>
+      </trn:request>
+    </trn:GetTransferStatus>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+<!-- 2. GetTransferStatus - Response -->
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <s:Body>
+    <GetTransferStatusResponse xmlns="http://bankconnect.example/transfer">
+      <GetTransferStatusResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+        <TransactionId>cccccccc-1111-1111-1111-111111111111</TransactionId>
+        <Status>COMPLETED</Status>
+        <UpdatedAt>2026-01-20T14:00:05Z</UpdatedAt>
+      </GetTransferStatusResult>
+    </GetTransferStatusResponse>
+  </s:Body>
+</s:Envelope>
+
+<!-- ========================================================================= -->
+
+<!-- 3. GetTransactionHistory - Request (filter by CustomerId, optional date range and status)
+     SOAPAction: http://bankconnect.example/transfer/TransferService/GetTransactionHistory -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:trn="http://bankconnect.example/transfer">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <trn:GetTransactionHistory>
+      <trn:request>
+        <trn:CustomerId>11111111-1111-1111-1111-111111111111</trn:CustomerId>
+        <trn:FromDate>2026-01-01T00:00:00Z</trn:FromDate>
+        <trn:ToDate>2026-12-31T23:59:59Z</trn:ToDate>
+        <trn:Status>COMPLETED</trn:Status>
+      </trn:request>
+    </trn:GetTransactionHistory>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+<!-- 3. GetTransactionHistory - Response -->
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <s:Body>
+    <GetTransactionHistoryResponse xmlns="http://bankconnect.example/transfer">
+      <GetTransactionHistoryResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+        <Transactions>
+          <TransactionItem>
+            <TransactionId>cccccccc-1111-1111-1111-111111111111</TransactionId>
+            <IdempotencyKey>dddddddd-1111-1111-1111-111111111111</IdempotencyKey>
+            <FromIban>TR330006100519786457841326</FromIban>
+            <ToIban>TR330006100519786457841328</ToIban>
+            <Amount>500.00</Amount>
+            <Currency>TRY</Currency>
+            <Description>Demo initial rent payment</Description>
+            <Status>COMPLETED</Status>
+            <CreatedAt>2026-01-20T14:00:00Z</CreatedAt>
+          </TransactionItem>
+        </Transactions>
+      </GetTransactionHistoryResult>
+    </GetTransactionHistoryResponse>
+  </s:Body>
+</s:Envelope>
+
