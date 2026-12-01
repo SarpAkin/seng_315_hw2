@@ -29,7 +29,7 @@ public class BankConnectDbContext : DbContext
         {
             entity.ToTable("Customers");
             entity.HasKey(c => c.CustomerId);
-            entity.Property(c => c.CustomerId).ValueGeneratedNever();
+            entity.Property(c => c.CustomerId).ValueGeneratedNever();// id asssignments are not a concern of data layer
             entity.Property(c => c.FirstName).HasMaxLength(100).IsRequired();
             entity.Property(c => c.LastName).HasMaxLength(100).IsRequired();
             entity.Property(c => c.Email).HasMaxLength(320).IsRequired();
@@ -41,7 +41,7 @@ public class BankConnectDbContext : DbContext
         {
             entity.ToTable("Accounts");
             entity.HasKey(a => a.AccountId);
-            entity.Property(a => a.AccountId).ValueGeneratedNever();
+            entity.Property(a => a.AccountId).ValueGeneratedNever(); // id asssignments are not a concern of data layer
             entity.Property(a => a.Iban).HasMaxLength(34).IsRequired();
             entity.Property(a => a.Currency).HasMaxLength(3).IsRequired();
             entity.Property(a => a.Balance).HasPrecision(18, 2);
@@ -51,14 +51,14 @@ public class BankConnectDbContext : DbContext
             entity.HasOne<CustomerDto>()
                 .WithMany()
                 .HasForeignKey(a => a.CustomerId)
-                .OnDelete(DeleteBehavior.Restrict);
+                .OnDelete(DeleteBehavior.Restrict); // prevents deleting customers with existing accounts
         });
 
         modelBuilder.Entity<TransactionDto>(entity =>
         {
             entity.ToTable("Transactions");
             entity.HasKey(t => t.TransactionId);
-            entity.Property(t => t.TransactionId).ValueGeneratedNever();
+            entity.Property(t => t.TransactionId).ValueGeneratedNever();// id asssignments are not a concern of data layer
             entity.Property(t => t.IdempotencyKey).HasMaxLength(36).IsRequired();
             entity.Property(t => t.FromIban).HasMaxLength(34).IsRequired();
             entity.Property(t => t.ToIban).HasMaxLength(34).IsRequired();
