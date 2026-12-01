@@ -4,6 +4,7 @@ using BankConnect.Api.Faults;
 using BankConnect.Api.Middleware;
 using BankConnect.Api.Services;
 using BankConnect.Api.Stubs;
+using BankConnect.Data;
 using SoapCore;
 using SoapCore.Extensibility;
 
@@ -39,8 +40,17 @@ builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ITransferService, TransferService>();
 
-// 4. Register temporary in-memory stubs for Data (EF Core) and Messaging (Azure Service Bus) layers
-builder.Services.AddInMemoryStubs();
+// 4. Register the data layer: in-memory stubs for tests/dev, EF Core + MariaDB otherwise.
+//    Messaging is still stubbed until the Azure Service Bus layer is implemented.
+if (builder.Configuration.GetValue<bool>("Data:UseInMemoryStubs"))
+{
+    builder.Services.AddInMemoryStubs();
+}
+else
+{
+    builder.Services.AddBankConnectData(builder.Configuration);
+    builder.Services.AddLoggingTransferPublisherStub();
+}
 
 var app = builder.Build();
 

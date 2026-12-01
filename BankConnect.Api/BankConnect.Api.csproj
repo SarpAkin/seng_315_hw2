@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BankConnect.Abstractions\BankConnect.Abstractions.csproj" />
+    <ProjectReference Include="..\BankConnect.Data\BankConnect.Data.csproj" />
   </ItemGroup>
 
 </Project>

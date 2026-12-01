@@ -1,10 +1,19 @@
 # SoapUI Setup Guide for BankConnect SOAP API
 
 ## 1. Start the API Server
-From the solution root directory, start the SOAP API project:
+
+For a database-backed run, supply a MariaDB connection string and apply the committed migration
+before starting the API (see `README.md` for full details):
 
 ```bash
-dotnet run --project BankConnect.Api
+ConnectionStrings__DefaultConnection="Server=localhost;Port=3306;Database=bankconnect;User=...;Password=..." \
+  dotnet run --project BankConnect.Api
+```
+
+For a no-database demo that uses the seeded in-memory stubs:
+
+```bash
+Data__UseInMemoryStubs=true dotnet run --project BankConnect.Api
 ```
 
 The API listens on the fixed local port **`http://localhost:5080`** (configured in `BankConnect.Api/Properties/launchSettings.json`).
@@ -40,7 +49,12 @@ Each SOAP 1.1 service exposes its WSDL definition at `?wsdl`:
 
 ---
 
-## 4. Testing with Pre-Seeded Demo Data
+## 4. Testing with Pre-Seeded Demo Data (in-memory stubs only)
+
+> The MariaDB schema has **no demo rows**. The IDs below exist only when the API runs with
+> `Data__UseInMemoryStubs=true`. Against MariaDB, create a customer with `CreateCustomer` and an
+> account with `OpenAccount` first, then use the returned `CustomerId` and `Iban` in the samples.
+
 The in-memory stubs (`AddInMemoryStubs()`) seed ready-to-use records on startup:
 
 - **Demo Customer 1 (Ayse Yilmaz)**:

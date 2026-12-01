@@ -7,18 +7,17 @@ using BankConnect.Api.Contracts;
 using BankConnect.Api.Faults;
 using BankConnect.Api.Middleware;
 using BankConnect.Api.Stubs;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace BankConnect.Tests;
 
-public class SoapEndpointIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
+public class SoapEndpointIntegrationTests : IClassFixture<BankConnectApiFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly BankConnectApiFactory _factory;
 
-    public SoapEndpointIntegrationTests(WebApplicationFactory<Program> factory)
+    public SoapEndpointIntegrationTests(BankConnectApiFactory factory)
     {
         _factory = factory;
     }
