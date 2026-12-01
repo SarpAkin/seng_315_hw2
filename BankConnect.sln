@@ -1,4 +1,4 @@
-Microsoft Visual Studio Solution File, Format Version 12.00
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
@@ -9,6 +9,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BankConnect.Tests", "BankConnect.Tests\BankConnect.Tests.csproj", "{33333333-3333-3333-3333-333333333333}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BankConnect.Data", "BankConnect.Data\BankConnect.Data.csproj", "{44444444-4444-4444-4444-444444444444}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BankConnect.Seeder", "BankConnect.Seeder\BankConnect.Seeder.csproj", "{456705E0-8949-4CD4-9526-CD78C221A552}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -32,6 +34,9 @@ Global
 		{44444444-4444-4444-4444-444444444444}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{44444444-4444-4444-4444-444444444444}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{44444444-4444-4444-4444-444444444444}.Release|Any CPU.Build.0 = Release|Any CPU
+		{456705E0-8949-4CD4-9526-CD78C221A552}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{456705E0-8949-4CD4-9526-CD78C221A552}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{456705E0-8949-4CD4-9526-CD78C221A552}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{456705E0-8949-4CD4-9526-CD78C221A552}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
-
