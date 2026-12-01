@@ -158,7 +158,7 @@ Migration history is committed under `BankConnect.Data/Migrations`; there is no 
 ---
 
 ## 5. `BankConnect.Tests` Project
-**Purpose**: Automated xUnit test suite verifying unit-level validation and service logic as well as full HTTP/SOAP 1.1 endpoint behavior.
+**Purpose**: Automated xUnit test suite verifying unit-level validation and service logic, the real `BankConnect.Data` repositories through the EF Core InMemory provider, and full HTTP/SOAP 1.1 endpoint behavior.
 
 | Class | File | Job & Purpose |
 | --- | --- | --- |
@@ -166,5 +166,10 @@ Migration history is committed under `BankConnect.Data/Migrations`; there is no 
 | **`ValidationTests`** | `BankConnect.Tests/ValidationTests.cs` | Unit tests for `RequestValidator`: tests positive/zero/negative amounts (`INVALID_AMOUNT`), supported/unsupported currencies, valid/invalid IBAN formats, identical `FromIban`/`ToIban`, GUID validation for `IdempotencyKey`, and email syntax validation. |
 | **`TransferServiceTests`** | `BankConnect.Tests/TransferServiceTests.cs` | Unit tests for `TransferService` using the in-memory stubs: verifies that `TransferMoneyAsync` creates a `PENDING` transaction, publishes exactly one `TransferRequestMessage`, leaves account balances untouched, returns the existing `TransactionId` when the same `IdempotencyKey` is sent twice, and throws `ACCOUNT_NOT_FOUND` when an IBAN does not exist. |
 | **`SoapEndpointIntegrationTests`** | `BankConnect.Tests/SoapEndpointIntegrationTests.cs` | Full in-memory HTTP integration tests using `BankConnectApiFactory` and `SoapEnvelopeBuilder`:<br>• Verifies `/CustomerService.svc?wsdl`, `/AccountService.svc?wsdl`, and `/TransferService.svc?wsdl` return valid WSDL XML documents.<br>• Verifies SOAP 1.1 `CreateCustomer` and `GetBalance` requests and `X-Correlation-ID` response header propagation.<br>• Verifies that sending a negative transfer amount returns an HTTP 500 SOAP 1.1 Fault containing `<detail><BankFault><Code>INVALID_AMOUNT</Code>...`.<br>• Verifies that an unexpected repository exception is transformed into a generic `INTERNAL_ERROR` SOAP Fault without leaking exception class names or stack traces.<br>• Verifies CORS preflight (`OPTIONS`) requests with `Origin` and `SOAPAction` headers. |
+| **`DataTestDatabase`** | `BankConnect.Tests/Data/DataTestDatabase.cs` | Test helper that builds `DbContextOptions<BankConnectDbContext>` using the EF Core InMemory provider with a unique database name per call, so data-layer tests are isolated within the shared test process. |
+| **`CustomerRepositoryTests`** | `BankConnect.Tests/Data/CustomerRepositoryTests.cs` | Exercises the real `CustomerRepository` against EF InMemory across separate contexts: create/read round-trip, case-insensitive `GetByEmailAsync` plus unknown-email `null`, `UpdateAsync` updating editable fields while preserving `CreatedAt`, and `UpdateAsync` returning `null` for an unknown ID. |
+| **`AccountRepositoryTests`** | `BankConnect.Tests/Data/AccountRepositoryTests.cs` | Exercises the real `AccountRepository`: create/read round-trip, case-insensitive `GetByIbanAsync` plus unknown-IBAN `null`, and `GetByCustomerIdAsync` returning only the requested customer's accounts ordered by `CreatedAt` (empty for an unknown customer). |
+| **`TransactionRepositoryTests`** | `BankConnect.Tests/Data/TransactionRepositoryTests.cs` | Exercises the real `TransactionRepository`: `CreatePendingAsync` forces `PENDING` and deduplicates by `IdempotencyKey` without inserting a second row, ID/key lookups return matches or `null`, history filters by sender/receiver IBAN and owned-account customer IDs, applies an inclusive date range with case-insensitive status and newest-first ordering, returns empty on no matches, and proves transaction creation leaves account balances unchanged. The unique-index `DbUpdateException` race fallback is not covered because InMemory does not enforce unique indexes. |
+
 
 

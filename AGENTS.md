@@ -6,7 +6,7 @@ BankConnect is a **SOAP 1.1 API layer** for a banking integration, not a full ba
 - `BankConnect.Abstractions/` — dependency-free DTOs and interfaces; the contract boundary for the Data (EF Core) and Messaging (Azure Service Bus) layers. Keep it free of external package references and mapping/serialization attributes.
 - `BankConnect.Data/` — EF Core 8 + Pomelo MariaDB implementation of the three `I*Repository` contracts, `BankConnectDbContext`, Fluent-API model configuration, DI extension, design-time factory, and committed migrations.
 - `BankConnect.Api/` — ASP.NET Core + SoapCore `1.2.1.18`, `DataContractSerializer`, endpoints, faults, validation, in-memory stubs.
-- `BankConnect.Tests/` — xUnit unit tests plus in-process SOAP integration tests via `BankConnectApiFactory : WebApplicationFactory<Program>`, which enables `Data:UseInMemoryStubs`.
+- `BankConnect.Tests/` — xUnit unit tests, EF Core InMemory data-layer repository tests under `Data/`, plus in-process SOAP integration tests via `BankConnectApiFactory : WebApplicationFactory<Program>`, which enables `Data:UseInMemoryStubs`.
 - `docs/class-reference.md` is the detailed class/lifecycle map; `README.md` has the operation and WSDL tables.
 
 ## Commands (run from repo root)
@@ -14,6 +14,7 @@ BankConnect is a **SOAP 1.1 API layer** for a banking integration, not a full ba
 dotnet build BankConnect.sln
 dotnet test BankConnect.sln
 dotnet test BankConnect.sln --filter FullyQualifiedName~ValidationTests      # one test class
+dotnet test BankConnect.sln --filter FullyQualifiedName~BankConnect.Tests.Data  # EF InMemory data-layer tests
 dotnet test BankConnect.sln --filter FullyQualifiedName~TransferMoney_ValidRequest  # one test
 Data__UseInMemoryStubs=true dotnet run --project BankConnect.Api             # no database, demo stubs
 dotnet run --project BankConnect.Api                                         # requires ConnectionStrings__DefaultConnection
@@ -40,6 +41,7 @@ dotnet ef migrations has-pending-model-changes --project BankConnect.Data --star
 - Schema comes from committed migrations in `BankConnect.Data/Migrations`; there is **no demo seed data** in MariaDB. `appsettings.json` keeps a `PLACEHOLDER_` connection string and `AddBankConnectData` throws a clear `InvalidOperationException` if it is missing or still a placeholder. Supply the real value via `ConnectionStrings__DefaultConnection`.
 - Repositories return detached/`AsNoTracking()` data, never modify account balances, and enforce transaction idempotency with a unique index on `IdempotencyKey` plus a `DbUpdateException` re-query. Do not rely only on the service's pre-check. Provider setup belongs only in `BankConnectDataServiceCollectionExtensions`, `BankConnectDataDefaults`, and `BankConnectDbContextFactory`; repositories use plain LINQ.
 - Integration tests share singleton stubs and seeded demo data (`InMemoryCustomerRepository`/`InMemoryAccountRepository`/`InMemoryTransactionRepository` constants). Use unique emails and GUIDs in new tests. The demo IDs are stub-only after this change.
+- Data-layer repository tests under `BankConnect.Tests/Data` use the EF Core InMemory provider against the real `BankConnect.Data` repositories, with a unique database name per test. InMemory does not enforce unique indexes or FKs, so the `DbUpdateException` race fallback in `TransactionRepository.CreatePendingAsync` is not covered; only the normal idempotency pre-check is.
 - Some tests intentionally trigger SOAP faults, so SoapCore/ASP.NET logs red errors during a fully passing run.
 - Preserve middleware order in `Program.cs`: global fault fallback → correlation ID → routing/CORS → OPTIONS short-circuit → SOAP endpoints. Error handling depends on it.
 

@@ -12,7 +12,7 @@ BankConnect.sln
 ├── BankConnect.Data/           # EF Core 8 + Pomelo MariaDB repositories, DbContext, DI wiring, and migrations
 ├── BankConnect.Seeder/         # Optional console app that applies migrations and seeds demo customers, accounts, and transactions
 ├── BankConnect.Api/            # ASP.NET Core + SoapCore SOAP 1.1 endpoints, contracts, faults, validation, middleware, stubs
-├── BankConnect.Tests/          # xUnit unit & integration tests (validation, idempotency, fault mapping, WSDL, transfer flow)
+├── BankConnect.Tests/          # xUnit unit & integration tests (validation, idempotency, EF InMemory repositories, fault mapping, WSDL, transfer flow)
 └── docs/                       # Sample SOAP 1.1 request/response XMLs, fault examples, and SoapUI import guide
 ```
 
@@ -29,6 +29,19 @@ dotnet build BankConnect.sln
 ```bash
 dotnet test BankConnect.sln
 ```
+
+### Run the data-layer tests only
+The repository tests under `BankConnect.Tests/Data` run the real `BankConnect.Data` repositories
+against the EF Core InMemory provider — no MariaDB instance and no demo stubs. Each test gets a
+uniquely named database so state never leaks between tests:
+
+```bash
+dotnet test BankConnect.sln --filter FullyQualifiedName~BankConnect.Tests.Data
+```
+
+Because InMemory does not enforce unique indexes or foreign keys, the `DbUpdateException`
+unique-index race fallback in `TransactionRepository.CreatePendingAsync` is intentionally not
+covered; the normal idempotency pre-check path is.
 
 ### Configure the data layer (MariaDB)
 The API uses the EF Core data layer in `BankConnect.Data` by default. Supply a real MariaDB
@@ -113,6 +126,9 @@ attributes.
   `Data__UseInMemoryStubs=true` to use the demo stubs.
 - **No money movement**: `CreatePendingAsync` persists `PENDING` transactions only; repositories
   never change account balances.
+- **Test coverage**: the EF Core InMemory tests under `BankConnect.Tests/Data` verify create/read,
+  case-insensitive email and IBAN lookups, customer-account ownership ordering, `PENDING` forcing,
+  idempotent deduplication, history filtering/ordering, and balance immutability.
 
 ### Messaging Layer (Azure Service Bus) — still stubbed
 
