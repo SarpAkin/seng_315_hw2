@@ -1,0 +1,16 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace BankConnect.Tests;
+
+/// <summary>
+/// Integration-test host configured to use the in-memory repository stubs, so the suite never
+/// requires a MariaDB instance. The production wiring is covered by <c>AddBankConnectData</c>.
+/// </summary>
+public sealed class BankConnectApiFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("Data:UseInMemoryStubs", "true");
+    }
+}

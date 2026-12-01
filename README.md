@@ -1,6 +1,6 @@
 # BankConnect – Banking Customer Service Integration (SOAP API Layer)
 
-This repository contains the **SOAP 1.1 API Layer** (`BankConnect.Api`), the **Shared Contracts & Abstractions Layer** (`BankConnect.Abstractions`), and the **xUnit Test Suite** (`BankConnect.Tests`) built on **.NET 8**, **ASP.NET Core**, and **SoapCore (`1.2.1.18`)** using `DataContractSerializer`.
+This repository contains the **SOAP 1.1 API Layer** (`BankConnect.Api`), the **Shared Contracts & Abstractions Layer** (`BankConnect.Abstractions`), the **EF Core Data Layer** (`BankConnect.Data`) targeting MariaDB through Pomelo, and the **xUnit Test Suite** (`BankConnect.Tests`) built on **.NET 8**, **ASP.NET Core**, and **SoapCore (`1.2.1.18`)** using `DataContractSerializer`.
 
 ---
 
@@ -9,6 +9,7 @@ This repository contains the **SOAP 1.1 API Layer** (`BankConnect.Api`), the **S
 ```text
 BankConnect.sln
 ├── BankConnect.Abstractions/   # Shared DTOs & async interfaces for Data (EF Core) and Messaging (Azure Service Bus)
+├── BankConnect.Data/           # EF Core 8 + Pomelo MariaDB repositories, DbContext, DI wiring, and migrations
 ├── BankConnect.Api/            # ASP.NET Core + SoapCore SOAP 1.1 endpoints, contracts, faults, validation, middleware, stubs
 ├── BankConnect.Tests/          # xUnit unit & integration tests (validation, idempotency, fault mapping, WSDL, transfer flow)
 └── docs/                       # Sample SOAP 1.1 request/response XMLs, fault examples, and SoapUI import guide
@@ -28,11 +29,32 @@ dotnet build BankConnect.sln
 dotnet test BankConnect.sln
 ```
 
-### Start the SOAP API server
+### Configure the data layer (MariaDB)
+The API uses the EF Core data layer in `BankConnect.Data` by default. Supply a real MariaDB
+connection string through `ConnectionStrings__DefaultConnection`, then apply the committed
+migration before starting the API:
+
 ```bash
-dotnet run --project BankConnect.Api
+dotnet tool install --global dotnet-ef --version 8.0.33   # once per machine
+
+ConnectionStrings__DefaultConnection="Server=localhost;Port=3306;Database=bankconnect;User=bankconnect;Password=..." \
+  dotnet ef database update --project BankConnect.Data --startup-project BankConnect.Data
+
+ConnectionStrings__DefaultConnection="Server=localhost;Port=3306;Database=bankconnect;User=bankconnect;Password=..." \
+  dotnet run --project BankConnect.Api
 ```
-The server listens on the fixed local address **`http://localhost:5080`** (configured in `BankConnect.Api/Properties/launchSettings.json`).
+
+If the connection string is missing or still contains the `PLACEHOLDER_` value, startup fails with
+a clear `InvalidOperationException`.
+
+### Start the SOAP API server without a database
+For demos or local development without MariaDB, enable the in-memory repository stubs:
+
+```bash
+Data__UseInMemoryStubs=true dotnet run --project BankConnect.Api
+```
+
+The server listens on the fixed local address **`http://localhost:5080`** (configured in `BankConnect.Api/Properties/launchSettings.json`). The stubs seed demo customers, accounts, and one completed transaction; the MariaDB schema intentionally contains **no demo rows**.
 
 ---
 
@@ -52,34 +74,41 @@ All operations declare `[FaultContract(typeof(BankFault))]`. Business and unexpe
 
 ---
 
-## 4. What Teammates Must Implement (`BankConnect.Abstractions`)
+## 4. Data and Messaging Layers
 
-The SOAP API layer depends strictly on interfaces in `BankConnect.Abstractions`. Currently, temporary in-memory stubs are registered via `builder.Services.AddInMemoryStubs()` in `Program.cs`.
+The SOAP API layer depends strictly on interfaces in `BankConnect.Abstractions`.
 
-### Data Layer Team (Entity Framework Core)
-Implement the following interfaces against SQL Server / PostgreSQL using the connection string placeholder `ConnectionStrings:DefaultConnection` in `appsettings.json`:
-1. **`ICustomerRepository`** (`BankConnect.Abstractions/Interfaces/ICustomerRepository.cs`):
-   - `Task<CustomerDto> CreateAsync(CustomerDto customer, CancellationToken ct = default)`
-   - `Task<CustomerDto?> GetByIdAsync(Guid customerId, CancellationToken ct = default)`
-   - `Task<CustomerDto?> GetByEmailAsync(string email, CancellationToken ct = default)`
-   - `Task<CustomerDto?> UpdateAsync(CustomerDto customer, CancellationToken ct = default)`
-2. **`IAccountRepository`** (`BankConnect.Abstractions/Interfaces/IAccountRepository.cs`):
-   - `Task<AccountDto> CreateAsync(AccountDto account, CancellationToken ct = default)`
-   - `Task<AccountDto?> GetByIbanAsync(string iban, CancellationToken ct = default)`
-   - `Task<IReadOnlyList<AccountDto>> GetByCustomerIdAsync(Guid customerId, CancellationToken ct = default)`
-3. **`ITransactionRepository`** (`BankConnect.Abstractions/Interfaces/ITransactionRepository.cs`):
-   - `Task<TransactionDto?> GetByIdempotencyKeyAsync(string idempotencyKey, CancellationToken ct = default)`
-   - `Task<TransactionDto> CreatePendingAsync(TransactionDto transaction, CancellationToken ct = default)`
-   - `Task<TransactionDto?> GetByIdAsync(Guid transactionId, CancellationToken ct = default)`
-   - `Task<IReadOnlyList<TransactionDto>> GetHistoryAsync(TransactionHistoryFilterDto filter, CancellationToken ct = default)`
+### Data Layer (EF Core + MariaDB) — implemented
 
-### Messaging Layer Team (Azure Service Bus)
-Implement the following interface using the placeholders under `ServiceBus:ConnectionString` and `ServiceBus:TransferQueueName` in `appsettings.json`:
-1. **`ITransferRequestPublisher`** (`BankConnect.Abstractions/Interfaces/ITransferRequestPublisher.cs`):
-   - `Task PublishAsync(TransferRequestMessage msg, CancellationToken ct = default)`
-   - `TransferRequestMessage` carries: `TransactionId`, `IdempotencyKey`, `FromIban`, `ToIban`, `Amount`, `Currency`, `Description`, `CorrelationId`, `CreatedAt`.
+The Data layer lives in **`BankConnect.Data`** and is registered with
+`builder.Services.AddBankConnectData(builder.Configuration)`. It targets **MariaDB** through
+**Pomelo.EntityFrameworkCore.MySql** and reuses the shared DTOs as EF models; all mapping is
+Fluent-API configuration, so `BankConnect.Abstractions` stays free of EF Core and serialization
+attributes.
 
-To swap the temporary stubs for the real implementations, replace `builder.Services.AddInMemoryStubs();` in `BankConnect.Api/Program.cs` with the Data and Messaging DI registration extension methods.
+- **Repositories**: `CustomerRepository`, `AccountRepository`, `TransactionRepository` implement
+  `ICustomerRepository`, `IAccountRepository`, and `ITransactionRepository`.
+- **Schema**: the committed initial migration is in `BankConnect.Data/Migrations`; apply it with
+  `dotnet ef database update --project BankConnect.Data --startup-project BankConnect.Data`.
+- **Connection string**: `ConnectionStrings:DefaultConnection` in `appsettings.json`, supplied at
+  runtime through the `ConnectionStrings__DefaultConnection` environment variable. Startup fails
+  fast if the value is missing or still contains `PLACEHOLDER_`.
+- **No seed data**: the MariaDB schema contains no demo rows. Create records through the SOAP API
+  (`CreateCustomer`, then `OpenAccount`) or run with `Data__UseInMemoryStubs=true` to use the demo
+  stubs.
+- **No money movement**: `CreatePendingAsync` persists `PENDING` transactions only; repositories
+  never change account balances.
+
+### Messaging Layer (Azure Service Bus) — still stubbed
+
+Implement `ITransferRequestPublisher` (`BankConnect.Abstractions/Interfaces/ITransferRequestPublisher.cs`)
+using the placeholders under `ServiceBus:ConnectionString` and `ServiceBus:TransferQueueName` in
+`appsettings.json`:
+- `Task PublishAsync(TransferRequestMessage msg, CancellationToken ct = default)`
+- `TransferRequestMessage` carries: `TransactionId`, `IdempotencyKey`, `FromIban`, `ToIban`, `Amount`, `Currency`, `Description`, `CorrelationId`, `CreatedAt`.
+
+Until then, `Program.cs` registers `AddLoggingTransferPublisherStub()` alongside the real data layer.
+Replace that call with the Messaging team's registration when it is ready.
 
 ---
 
@@ -96,8 +125,16 @@ builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ITransferService, TransferService>();
 
-// Register temporary in-memory stubs for Data (EF Core) and Messaging (Azure Service Bus) layers
-builder.Services.AddInMemoryStubs();
+// Data layer: in-memory stubs for tests/dev, EF Core + MariaDB otherwise; Messaging is still stubbed.
+if (builder.Configuration.GetValue<bool>("Data:UseInMemoryStubs"))
+{
+    builder.Services.AddInMemoryStubs();
+}
+else
+{
+    builder.Services.AddBankConnectData(builder.Configuration);
+    builder.Services.AddLoggingTransferPublisherStub();
+}
 
 var app = builder.Build();
 
