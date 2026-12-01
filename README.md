@@ -10,6 +10,7 @@ This repository contains the **SOAP 1.1 API Layer** (`BankConnect.Api`), the **S
 BankConnect.sln
 ├── BankConnect.Abstractions/   # Shared DTOs & async interfaces for Data (EF Core) and Messaging (Azure Service Bus)
 ├── BankConnect.Data/           # EF Core 8 + Pomelo MariaDB repositories, DbContext, DI wiring, and migrations
+├── BankConnect.Seeder/         # Optional console app that applies migrations and seeds demo customers, accounts, and transactions
 ├── BankConnect.Api/            # ASP.NET Core + SoapCore SOAP 1.1 endpoints, contracts, faults, validation, middleware, stubs
 ├── BankConnect.Tests/          # xUnit unit & integration tests (validation, idempotency, fault mapping, WSDL, transfer flow)
 └── docs/                       # Sample SOAP 1.1 request/response XMLs, fault examples, and SoapUI import guide
@@ -47,6 +48,20 @@ ConnectionStrings__DefaultConnection="Server=localhost;Port=3306;Database=bankco
 If the connection string is missing or still contains the `PLACEHOLDER_` value, startup fails with
 a clear `InvalidOperationException`.
 
+### Seed demo data (optional)
+`BankConnect.Seeder` is a small console app that references the Data layer, applies the committed
+migrations, and inserts a few demo customers, accounts, and transactions. It reads the same
+`ConnectionStrings__DefaultConnection` environment variable:
+
+```bash
+ConnectionStrings__DefaultConnection="Server=localhost;Port=3306;Database=bankconnect;User=bankconnect;Password=..." \
+  dotnet run --project BankConnect.Seeder
+```
+
+The seeder is idempotent: it looks records up by email, IBAN, and idempotency key, so re-running it
+skips rows that already exist. It refuses to run when the connection string is missing or still
+contains `PLACEHOLDER_`.
+
 ### Start the SOAP API server without a database
 For demos or local development without MariaDB, enable the in-memory repository stubs:
 
@@ -54,7 +69,7 @@ For demos or local development without MariaDB, enable the in-memory repository 
 Data__UseInMemoryStubs=true dotnet run --project BankConnect.Api
 ```
 
-The server listens on the fixed local address **`http://localhost:5080`** (configured in `BankConnect.Api/Properties/launchSettings.json`). The stubs seed demo customers, accounts, and one completed transaction; the MariaDB schema intentionally contains **no demo rows**.
+The server listens on the fixed local address **`http://localhost:5080`** (configured in `BankConnect.Api/Properties/launchSettings.json`). The stubs seed demo customers, accounts, and one completed transaction; the MariaDB schema contains **no demo rows** unless you run `BankConnect.Seeder`.
 
 ---
 
@@ -93,9 +108,9 @@ attributes.
 - **Connection string**: `ConnectionStrings:DefaultConnection` in `appsettings.json`, supplied at
   runtime through the `ConnectionStrings__DefaultConnection` environment variable. Startup fails
   fast if the value is missing or still contains `PLACEHOLDER_`.
-- **No seed data**: the MariaDB schema contains no demo rows. Create records through the SOAP API
-  (`CreateCustomer`, then `OpenAccount`) or run with `Data__UseInMemoryStubs=true` to use the demo
-  stubs.
+- **Seed data**: the schema is empty by default. Create records through the SOAP API
+  (`CreateCustomer`, then `OpenAccount`), run `BankConnect.Seeder` for demo rows, or run with
+  `Data__UseInMemoryStubs=true` to use the demo stubs.
 - **No money movement**: `CreatePendingAsync` persists `PENDING` transactions only; repositories
   never change account balances.
 
