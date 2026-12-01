@@ -9,6 +9,8 @@ internal static class BankConnectDataDefaults
 {
     public const string ConnectionStringName = "DefaultConnection";
 
+    public const string ConnectionStringEnvironmentVariable = "ConnectionStrings__" + ConnectionStringName;
+
     public const string PlaceholderPrefix = "PLACEHOLDER_";
 
     public static ServerVersion ServerVersion { get; } = new MariaDbServerVersion(new Version(10, 11, 0));

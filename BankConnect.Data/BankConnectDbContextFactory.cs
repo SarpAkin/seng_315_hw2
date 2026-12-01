@@ -14,7 +14,7 @@ public sealed class BankConnectDbContextFactory : IDesignTimeDbContextFactory<Ba
 
     public BankConnectDbContext CreateDbContext(string[] args)
     {
-        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection");
+        var connectionString = Environment.GetEnvironmentVariable(BankConnectDataDefaults.ConnectionStringEnvironmentVariable);
 
         if (string.IsNullOrWhiteSpace(connectionString) ||
             connectionString.StartsWith(BankConnectDataDefaults.PlaceholderPrefix, StringComparison.OrdinalIgnoreCase))
