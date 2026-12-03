@@ -7,6 +7,8 @@ using BankConnect.Api.Stubs;
 using BankConnect.Data;
 using SoapCore;
 using SoapCore.Extensibility;
+using BankConnect.Abstractions.Interfaces;
+using BankConnect.Api.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -49,8 +51,11 @@ if (builder.Configuration.GetValue<bool>("Data:UseInMemoryStubs"))
 else
 {
     builder.Services.AddBankConnectData(builder.Configuration);
-    builder.Services.AddLoggingTransferPublisherStub();
+    
 }
+builder.Services.AddSingleton<ITransferRequestPublisher, ServiceBusTransferQueue>();
+builder.Services.AddHostedService<TransferConsumer>();
+
 
 var app = builder.Build();
 
