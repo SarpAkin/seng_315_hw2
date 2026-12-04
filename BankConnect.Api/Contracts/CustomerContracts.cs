@@ -18,6 +18,27 @@ public interface ICustomerService
     [OperationContract(Name = "UpdateCustomer")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<UpdateCustomerResponse> UpdateCustomerAsync(UpdateCustomerRequest request);
+
+    [OperationContract(Name = "Login")]
+    [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
+    Task<LoginResponse> LoginAsync(LoginRequest request);
+}
+
+[DataContract(Name = "LoginRequest", Namespace = SoapConstants.Namespaces.Customer)]
+public class LoginRequest
+{
+    [DataMember(Name = "Email", Order = 1, IsRequired = true)]
+    public string Email { get; set; } = string.Empty;
+
+    [DataMember(Name = "Password", Order = 2, IsRequired = true)]
+    public string Password { get; set; } = string.Empty;
+}
+
+[DataContract(Name = "LoginResponse", Namespace = SoapConstants.Namespaces.Customer)]
+public class LoginResponse
+{
+    [DataMember(Name = "Customer", Order = 1, IsRequired = true)]
+    public CustomerContract Customer { get; set; } = new();
 }
 
 [DataContract(Name = "CreateCustomerRequest", Namespace = SoapConstants.Namespaces.Customer)]

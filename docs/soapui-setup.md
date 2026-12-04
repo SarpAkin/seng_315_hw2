@@ -59,11 +59,16 @@ The in-memory stubs (`AddInMemoryStubs()`) seed ready-to-use records on startup:
 
 - **Demo Customer 1 (Ayse Yilmaz)**:
   - `CustomerId`: `11111111-1111-1111-1111-111111111111`
+  - `Email`: `ayse.yilmaz@bankconnect.example`
   - `TRY Account IBAN`: `TR330006100519786457841326` (Balance: `25000.00 TRY`)
   - `USD Account IBAN`: `TR330006100519786457841327` (Balance: `1500.00 USD`)
 - **Demo Customer 2 (Mehmet Kaya)**:
   - `CustomerId`: `22222222-2222-2222-2222-222222222222`
+  - `Email`: `mehmet.kaya@bankconnect.example`
   - `TRY Account IBAN`: `TR330006100519786457841328` (Balance: `12000.00 TRY`)
+
+The `Login` operation is a demo-only email lookup: send either demo email above with **any
+non-empty password**. It performs no credential verification and returns no token.
 - **Demo Completed Transaction**:
   - `TransactionId`: `cccccccc-1111-1111-1111-111111111111`
   - `IdempotencyKey`: `dddddddd-1111-1111-1111-111111111111`

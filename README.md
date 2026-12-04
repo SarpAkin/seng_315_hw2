@@ -90,9 +90,13 @@ The server listens on the fixed local address **`http://localhost:5080`** (confi
 
 | Service | Endpoint | WSDL URL | XML Namespace | Operations |
 | --- | --- | --- | --- | --- |
-| **CustomerService** | `/CustomerService.svc` | `http://localhost:5080/CustomerService.svc?wsdl` | `http://bankconnect.example/customer` | `CreateCustomer`, `GetCustomer`, `UpdateCustomer` |
+| **CustomerService** | `/CustomerService.svc` | `http://localhost:5080/CustomerService.svc?wsdl` | `http://bankconnect.example/customer` | `Login`, `CreateCustomer`, `GetCustomer`, `UpdateCustomer` |
 | **AccountService** | `/AccountService.svc` | `http://localhost:5080/AccountService.svc?wsdl` | `http://bankconnect.example/account` | `OpenAccount`, `GetBalance`, `GetAccountsByCustomer` |
 | **TransferService** | `/TransferService.svc` | `http://localhost:5080/TransferService.svc?wsdl` | `http://bankconnect.example/transfer` | `TransferMoney`, `GetTransferStatus`, `GetTransactionHistory` |
+
+> **Demo-only login:** `Login` looks a customer up by email and accepts **any non-empty password**.
+> It neither verifies nor stores credentials and issues no auth token or session. It exists only so
+> the demo frontend can resolve a customer; the rest of the API remains unauthenticated.
 
 ### Fault Contract (`http://bankconnect.example/faults`)
 All operations declare `[FaultContract(typeof(BankFault))]`. Business and unexpected errors return a SOAP 1.1 `<s:Fault>` containing `<detail><BankFault>` with:
