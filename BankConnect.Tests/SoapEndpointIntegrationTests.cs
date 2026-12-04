@@ -41,6 +41,97 @@ public class SoapEndpointIntegrationTests : IClassFixture<BankConnectApiFactory>
     }
 
     [Fact]
+    public async Task CustomerService_Wsdl_ContainsLoginOperation()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.GetAsync(SoapConstants.Endpoints.CustomerService + "?wsdl");
+        var xml = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("Login", xml);
+    }
+
+    [Fact]
+    public async Task CustomerService_Login_ReturnsCustomerForKnownEmail()
+    {
+        var client = _factory.CreateClient();
+
+        var loginEnvelope = SoapEnvelopeBuilder.BuildRequestEnvelope(
+            SoapConstants.Namespaces.Customer,
+            "Login",
+            new LoginRequest
+            {
+                Email = "ayse.yilmaz@bankconnect.example",
+                Password = "demo"
+            });
+
+        var response = await PostSoapAsync(
+            client,
+            SoapConstants.Endpoints.CustomerService,
+            SoapConstants.Actions.ForCustomer("Login"),
+            loginEnvelope);
+
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains(InMemoryCustomerRepository.DemoCustomer1Id.ToString("D"), body);
+        Assert.Contains("Ayse", body);
+    }
+
+    [Fact]
+    public async Task CustomerService_Login_UnknownEmail_ReturnsCustomerNotFoundFault()
+    {
+        var client = _factory.CreateClient();
+        var unknownEmail = $"missing.{Guid.NewGuid():N}@bankconnect.example";
+
+        var loginEnvelope = SoapEnvelopeBuilder.BuildRequestEnvelope(
+            SoapConstants.Namespaces.Customer,
+            "Login",
+            new LoginRequest
+            {
+                Email = unknownEmail,
+                Password = "demo"
+            });
+
+        var response = await PostSoapAsync(
+            client,
+            SoapConstants.Endpoints.CustomerService,
+            SoapConstants.Actions.ForCustomer("Login"),
+            loginEnvelope,
+            "corr-login-unknown-email");
+
+        var faultXml = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Contains("<detail>", faultXml);
+        Assert.Contains("<Code>CUSTOMER_NOT_FOUND</Code>", faultXml);
+        Assert.Contains("<CorrelationId>corr-login-unknown-email</CorrelationId>", faultXml);
+    }
+
+    [Fact]
+    public async Task CustomerService_Login_EmptyPassword_ReturnsValidationError()
+    {
+        var client = _factory.CreateClient();
+
+        var loginEnvelope = SoapEnvelopeBuilder.BuildRequestEnvelope(
+            SoapConstants.Namespaces.Customer,
+            "Login",
+            new LoginRequest
+            {
+                Email = "ayse.yilmaz@bankconnect.example",
+                Password = string.Empty
+            });
+
+        var response = await PostSoapAsync(
+            client,
+            SoapConstants.Endpoints.CustomerService,
+            SoapConstants.Actions.ForCustomer("Login"),
+            loginEnvelope);
+
+        var faultXml = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Contains("<Code>VALIDATION_ERROR</Code>", faultXml);
+    }
+
+    [Fact]
     public async Task CustomerService_CreateGetAndUpdateCustomer_WorksOverSoap11()
     {
         var client = _factory.CreateClient();

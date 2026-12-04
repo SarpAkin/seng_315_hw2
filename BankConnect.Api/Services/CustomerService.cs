@@ -123,6 +123,32 @@ public class CustomerService : ICustomerService
         };
     }
 
+    /// <summary>
+    /// Demonstration-only stub login: looks a customer up by email and accepts any non-empty password.
+    /// Credentials are neither verified nor stored, and no token or session is issued.
+    /// </summary>
+    public async Task<LoginResponse> LoginAsync(LoginRequest request)
+    {
+        RequestValidator.EnsureNotNull(request, nameof(LoginRequest));
+        var email = RequestValidator.ValidateEmail(request.Email);
+        RequestValidator.ValidateRequiredString(request.Password, "Password");
+
+        var customer = await _customerRepository.GetByEmailAsync(email);
+        if (customer is null)
+        {
+            throw new BankFaultException(
+                BankFaultCodes.CustomerNotFound,
+                $"Customer with email '{email}' was not found.");
+        }
+
+        _logger.LogInformation("Login succeeded for customer {CustomerId}", customer.CustomerId);
+
+        return new LoginResponse
+        {
+            Customer = MapToContract(customer)
+        };
+    }
+
     private static CustomerContract MapToContract(CustomerDto dto) => new()
     {
         CustomerId = dto.CustomerId.ToString("D"),
