@@ -5,15 +5,17 @@ using System.Text.Json;
 
 namespace BankConnect.Api.Messaging;
 
-public class ServiceBusTransferQueue : ITransferRequestPublisher, IAsyncDisposable
+/// <summary>
+/// Azure Service Bus implementation of <see cref="ITransferRequestPublisher"/>. The shared
+/// <see cref="ServiceBusSender"/> is owned by the DI container, so this class does not dispose it.
+/// </summary>
+public class ServiceBusTransferQueue : ITransferRequestPublisher
 {
-    private readonly ServiceBusClient _client;
     private readonly ServiceBusSender _sender;
 
-    public ServiceBusTransferQueue(IConfiguration config)
+    public ServiceBusTransferQueue(ServiceBusSender sender)
     {
-        _client = new ServiceBusClient(config["ServiceBus:ConnectionString"]);
-        _sender = _client.CreateSender(config["ServiceBus:TransferQueueName"]);
+        _sender = sender;
     }
 
     public async Task PublishAsync(TransferRequestMessage msg, CancellationToken ct = default)
@@ -26,11 +28,5 @@ public class ServiceBusTransferQueue : ITransferRequestPublisher, IAsyncDisposab
             ContentType = "application/json"
         };
         await _sender.SendMessageAsync(sbMessage, ct);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await _sender.DisposeAsync();
-        await _client.DisposeAsync();
     }
 }
