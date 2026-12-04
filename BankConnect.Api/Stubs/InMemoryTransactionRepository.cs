@@ -120,6 +120,13 @@ public class InMemoryTransactionRepository : ITransactionRepository
         return results;
     }
 
+    public Task<TransactionDto?> SettlePendingAsync(Guid transactionId, CancellationToken ct = default)
+    {
+        throw new NotSupportedException(
+            "In-memory transaction stubs do not support settlement. The Service Bus consumer is disabled " +
+            "when Messaging:UseInMemoryStubs=true; run with the real data layer and messaging enabled to settle transfers.");
+    }
+
     private static TransactionDto Clone(TransactionDto src) => new()
     {
         TransactionId = src.TransactionId,

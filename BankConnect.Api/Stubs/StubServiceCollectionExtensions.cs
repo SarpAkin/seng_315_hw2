@@ -5,22 +5,22 @@ namespace BankConnect.Api.Stubs;
 public static class StubServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers temporary in-memory repository stubs and the logging Service Bus publisher stub.
-    /// Used only for tests and local development when <c>Data:UseInMemoryStubs</c> is enabled.
+    /// Registers temporary in-memory repository stubs. Used only for tests and local development
+    /// when <c>Data:UseInMemoryStubs</c> is enabled. The publisher is registered separately by
+    /// <c>Program.cs</c> so it is configured exactly once.
     /// </summary>
     public static IServiceCollection AddInMemoryStubs(this IServiceCollection services)
     {
         services.AddSingleton<ICustomerRepository, InMemoryCustomerRepository>();
         services.AddSingleton<IAccountRepository, InMemoryAccountRepository>();
         services.AddSingleton<ITransactionRepository, InMemoryTransactionRepository>();
-        services.AddLoggingTransferPublisherStub();
 
         return services;
     }
 
     /// <summary>
-    /// Registers the logging Service Bus publisher stub on its own. Used when the real EF Core data
-    /// layer is active but the Messaging layer is still stubbed.
+    /// Registers the logging Service Bus publisher stub. Used when data stubs are active, or when the
+    /// real EF Core data layer runs without Azure Service Bus (<c>Messaging:UseInMemoryStubs=true</c>).
     /// </summary>
     public static IServiceCollection AddLoggingTransferPublisherStub(this IServiceCollection services)
     {

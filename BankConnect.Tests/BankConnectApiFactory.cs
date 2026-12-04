@@ -12,5 +12,6 @@ public sealed class BankConnectApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Data:UseInMemoryStubs", "true");
+        builder.UseSetting("Messaging:UseInMemoryStubs", "true");
     }
 }

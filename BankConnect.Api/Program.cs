@@ -42,19 +42,36 @@ builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ITransferService, TransferService>();
 
-// 4. Register the data layer: in-memory stubs for tests/dev, EF Core + MariaDB otherwise.
-//    Messaging is still stubbed until the Azure Service Bus layer is implemented.
-if (builder.Configuration.GetValue<bool>("Data:UseInMemoryStubs"))
+// 4. Register the data and messaging layers. Both default to stubs when Data:UseInMemoryStubs is
+//    enabled; the real Service Bus consumer cannot settle against the in-memory data stubs.
+var useDataStubs = builder.Configuration.GetValue<bool>("Data:UseInMemoryStubs");
+var useMessagingStubs = builder.Configuration.GetValue<bool?>("Messaging:UseInMemoryStubs") ?? useDataStubs;
+
+if (useDataStubs && !useMessagingStubs)
+{
+    throw new InvalidOperationException(
+        "Data:UseInMemoryStubs=true cannot be combined with Messaging:UseInMemoryStubs=false because the " +
+        "Service Bus consumer cannot settle transfers against the in-memory data stubs. Set " +
+        "Messaging__UseInMemoryStubs=true, or disable Data:UseInMemoryStubs.");
+}
+
+if (useDataStubs)
 {
     builder.Services.AddInMemoryStubs();
 }
 else
 {
     builder.Services.AddBankConnectData(builder.Configuration);
-    
 }
-builder.Services.AddSingleton<ITransferRequestPublisher, ServiceBusTransferQueue>();
-builder.Services.AddHostedService<TransferConsumer>();
+
+if (useMessagingStubs)
+{
+    builder.Services.AddLoggingTransferPublisherStub();
+}
+else
+{
+    builder.Services.AddServiceBusTransferMessaging(builder.Configuration);
+}
 
 
 var app = builder.Build();

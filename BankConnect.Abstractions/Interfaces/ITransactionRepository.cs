@@ -3,8 +3,8 @@ using BankConnect.Abstractions.Models;
 namespace BankConnect.Abstractions.Interfaces;
 
 /// <summary>
-/// Data layer contract for creating and querying transfer transactions.
-/// To be implemented by the Data team using Entity Framework Core.
+/// Data layer contract for creating, querying, and settling transfer transactions.
+/// Implemented by the Data team using Entity Framework Core.
 /// </summary>
 public interface ITransactionRepository
 {
@@ -41,5 +41,16 @@ public interface ITransactionRepository
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A read-only list of matching <see cref="TransactionDto"/> ordered by creation date descending.</returns>
     Task<IReadOnlyList<TransactionDto>> GetHistoryAsync(TransactionHistoryFilterDto filter, CancellationToken ct = default);
+
+    /// <summary>
+    /// Atomically settles a PENDING transfer: validates accounts/funds, moves balances, and sets
+    /// the transaction to COMPLETED or FAILED. Idempotent: returns the existing transaction
+    /// unchanged when it is already COMPLETED/FAILED. Returns null when the transaction does not exist.
+    /// This is the only interface method allowed to modify balances; it belongs to the async consumer.
+    /// </summary>
+    /// <param name="transactionId">Unique identifier of the PENDING transaction to settle.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The settled <see cref="TransactionDto"/>, or <c>null</c> if the transaction was not found.</returns>
+    Task<TransactionDto?> SettlePendingAsync(Guid transactionId, CancellationToken ct = default);
 }
 
