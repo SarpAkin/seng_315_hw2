@@ -26,6 +26,33 @@ BankConnect.sln
 dotnet build BankConnect.sln
 ```
 
+### Launch the backend (`dotnet run`)
+The backend is the `BankConnect.Api` project. Run it from the repository root with:
+
+```bash
+dotnet run --project BankConnect.Api
+```
+
+This starts the SOAP host on **`http://localhost:5080`** (fixed in
+`BankConnect.Api/Properties/launchSettings.json`) and serves the three WSDLs at
+`http://localhost:5080/{CustomerService|AccountService|TransferService}.svc?wsdl`.
+
+The API has two startup modes:
+
+- **With MariaDB (default):** `Data:UseInMemoryStubs` is `false`, so you must provide
+  `ConnectionStrings__DefaultConnection` and apply the migrations first — see
+  [Configure the data layer (MariaDB)](#configure-the-data-layer-mariadb).
+- **Without a database (demo/dev):** enable the in-memory stubs and skip MariaDB entirely:
+
+  ```bash
+  Data__UseInMemoryStubs=true dotnet run --project BankConnect.Api
+  ```
+
+  This also switches messaging to the logging publisher stub; see
+  [Start the SOAP API server without a database](#start-the-soap-api-server-without-a-database).
+
+Press `Ctrl+C` to stop the server.
+
 ### Run all xUnit tests
 ```bash
 dotnet test BankConnect.sln
