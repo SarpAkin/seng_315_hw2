@@ -124,22 +124,44 @@ attributes.
 - **Seed data**: the schema is empty by default. Create records through the SOAP API
   (`CreateCustomer`, then `OpenAccount`), run `BankConnect.Seeder` for demo rows, or run with
   `Data__UseInMemoryStubs=true` to use the demo stubs.
-- **No money movement**: `CreatePendingAsync` persists `PENDING` transactions only; repositories
-  never change account balances.
+- **Money movement**: `CreatePendingAsync` only persists `PENDING` transactions.
+  `ITransactionRepository.SettlePendingAsync` is the single method that moves balances: it
+  validates the accounts and funds, debits the source, credits the destination, and flips the
+  transaction to `COMPLETED` or `FAILED` in one `SaveChangesAsync` unit of work. It is idempotent,
+  so duplicate/replayed messages never move funds twice.
 - **Test coverage**: the EF Core InMemory tests under `BankConnect.Tests/Data` verify create/read,
   case-insensitive email and IBAN lookups, customer-account ownership ordering, `PENDING` forcing,
-  idempotent deduplication, history filtering/ordering, and balance immutability.
+  idempotent deduplication, history filtering/ordering, balance immutability on creation, and
+  atomic/idempotent settlement (success, duplicate delivery, insufficient funds, missing accounts,
+  unknown transactions, and currency mismatch).
 
-### Messaging Layer (Azure Service Bus) — still stubbed
+### Messaging Layer (Azure Service Bus) — implemented
 
-Implement `ITransferRequestPublisher` (`BankConnect.Abstractions/Interfaces/ITransferRequestPublisher.cs`)
-using the placeholders under `ServiceBus:ConnectionString` and `ServiceBus:TransferQueueName` in
-`appsettings.json`:
-- `Task PublishAsync(TransferRequestMessage msg, CancellationToken ct = default)`
-- `TransferRequestMessage` carries: `TransactionId`, `IdempotencyKey`, `FromIban`, `ToIban`, `Amount`, `Currency`, `Description`, `CorrelationId`, `CreatedAt`.
+The producer and consumer live in `BankConnect.Api/Messaging` and are registered with
+`AddServiceBusTransferMessaging(builder.Configuration)` when the messaging stub is disabled.
 
-Until then, `Program.cs` registers `AddLoggingTransferPublisherStub()` alongside the real data layer.
-Replace that call with the Messaging team's registration when it is ready.
+- **Producer** (`ServiceBusTransferQueue`): publishes `TransferRequestMessage` to
+  `ServiceBus:TransferQueueName` with `MessageId = TransactionId`, the request `CorrelationId`, and
+  `ContentType = application/json`. It shares a DI-owned `ServiceBusClient`/`ServiceBusSender`.
+- **Consumer** (`TransferConsumer`): a `BackgroundService` inside the API host that reads the queue
+  with `AutoCompleteMessages = false`. It deserializes the message, resolves a scoped
+  `ITransactionRepository`, and calls `SettlePendingAsync`:
+  - `COMPLETED`/`FAILED` settlements are completed; business failures are logged but not retried.
+  - Unknown transactions and invalid payloads are dead-lettered.
+  - Unexpected errors abandon the message so Service Bus redelivers it (at-least-once).
+  - The processor is disposed on shutdown; the shared `ServiceBusClient` stays owned by DI.
+- **Configuration**:
+  - `ServiceBus:ConnectionString` (env `ServiceBus__ConnectionString`) — required in real mode;
+    startup fails fast if it is missing or still contains `PLACEHOLDER_`.
+  - `ServiceBus:TransferQueueName` (env `ServiceBus__TransferQueueName`) — defaults to
+    `transfer-requests`.
+  - `Messaging:UseInMemoryStubs` (env `Messaging__UseInMemoryStubs`) — set `true` to use
+    `LoggingTransferRequestPublisher` without Azure. It defaults to the value of
+    `Data:UseInMemoryStubs`, so the documented `Data__UseInMemoryStubs=true` demo also stubs
+    messaging. `Data:UseInMemoryStubs=true` with `Messaging:UseInMemoryStubs=false` is rejected at
+    startup because the consumer cannot settle against in-memory data stubs.
+- **Production note**: the consumer currently runs inside the SOAP API host. It should move to a
+  dedicated Worker process before production scale-out.
 
 ---
 
@@ -156,15 +178,26 @@ builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ITransferService, TransferService>();
 
-// Data layer: in-memory stubs for tests/dev, EF Core + MariaDB otherwise; Messaging is still stubbed.
-if (builder.Configuration.GetValue<bool>("Data:UseInMemoryStubs"))
+// Data and messaging: in-memory stubs for tests/dev, EF Core + MariaDB and Azure Service Bus otherwise.
+var useDataStubs = builder.Configuration.GetValue<bool>("Data:UseInMemoryStubs");
+var useMessagingStubs = builder.Configuration.GetValue<bool?>("Messaging:UseInMemoryStubs") ?? useDataStubs;
+
+if (useDataStubs)
 {
     builder.Services.AddInMemoryStubs();
 }
 else
 {
     builder.Services.AddBankConnectData(builder.Configuration);
+}
+
+if (useMessagingStubs)
+{
     builder.Services.AddLoggingTransferPublisherStub();
+}
+else
+{
+    builder.Services.AddServiceBusTransferMessaging(builder.Configuration);
 }
 
 var app = builder.Build();
