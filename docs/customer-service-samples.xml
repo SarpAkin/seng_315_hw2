@@ -120,3 +120,41 @@
   </s:Body>
 </s:Envelope>
 
+<!-- ========================================================================= -->
+
+<!-- 4. Login - Request (demo-only stub: any non-empty password is accepted)
+     SOAPAction: http://bankconnect.example/customer/CustomerService/Login -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:cus="http://bankconnect.example/customer">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <cus:Login>
+      <cus:request>
+        <cus:Email>ayse.yilmaz@bankconnect.example</cus:Email>
+        <cus:Password>demo</cus:Password>
+      </cus:request>
+    </cus:Login>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+<!-- 4. Login - Response -->
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <s:Body>
+    <LoginResponse xmlns="http://bankconnect.example/customer">
+      <LoginResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+        <Customer>
+          <CustomerId>11111111-1111-1111-1111-111111111111</CustomerId>
+          <FirstName>Ayse</FirstName>
+          <LastName>Yilmaz</LastName>
+          <Email>ayse.yilmaz@bankconnect.example</Email>
+          <PhoneNumber>+905551112233</PhoneNumber>
+          <CreatedAt>2026-01-15T09:00:00Z</CreatedAt>
+          <UpdatedAt>2026-01-15T09:00:00Z</UpdatedAt>
+        </Customer>
+      </LoginResult>
+    </LoginResponse>
+  </s:Body>
+</s:Envelope>
+

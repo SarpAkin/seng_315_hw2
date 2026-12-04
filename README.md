@@ -13,6 +13,7 @@ BankConnect.sln
 ├── BankConnect.Seeder/         # Optional console app that applies migrations and seeds demo customers, accounts, and transactions
 ├── BankConnect.Api/            # ASP.NET Core + SoapCore SOAP 1.1 endpoints, contracts, faults, validation, middleware, stubs
 ├── BankConnect.Tests/          # xUnit unit & integration tests (validation, idempotency, EF InMemory repositories, fault mapping, WSDL, transfer flow)
+├── frontend/                   # React + Vite + TypeScript SPA (separate Node project, not in BankConnect.sln)
 └── docs/                       # Sample SOAP 1.1 request/response XMLs, fault examples, and SoapUI import guide
 ```
 
@@ -83,6 +84,20 @@ Data__UseInMemoryStubs=true dotnet run --project BankConnect.Api
 ```
 
 The server listens on the fixed local address **`http://localhost:5080`** (configured in `BankConnect.Api/Properties/launchSettings.json`). The stubs seed demo customers, accounts, and one completed transaction; the MariaDB schema contains **no demo rows** unless you run `BankConnect.Seeder`.
+
+### Run the React frontend
+`frontend/` is a separate React + Vite + TypeScript project; it is intentionally **not** part of
+`BankConnect.sln`. With the stub API running, start the SPA from another terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The UI runs on **`http://localhost:5173`** and calls the API directly at `http://localhost:5080`
+(CORS already allows that origin). See `frontend/README.md` for the full script list, the
+`VITE_SOAP_BASE_URL` override, and the demo-login/stub-mode caveats.
 
 ---
 

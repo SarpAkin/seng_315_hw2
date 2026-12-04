@@ -48,3 +48,18 @@ dotnet ef migrations has-pending-model-changes --project BankConnect.Data --star
 
 ## Conventions
 - `Nullable` and `ImplicitUsings` are enabled. There is no formatter, linter, or CI config in the repo; `dotnet test BankConnect.sln` is the verification step.
+
+## Frontend (`frontend/`)
+- React + Vite + TypeScript SPA, deliberately **not** in `BankConnect.sln`. Commands run from `frontend/`:
+  ```bash
+  npm install
+  npm run dev        # http://localhost:5173 (strictPort)
+  npm run typecheck
+  npm run test       # Vitest + jsdom
+  npm run build
+  npm run lint       # Oxlint
+  ```
+- The SPA calls the API directly at `http://localhost:5080` (`VITE_SOAP_BASE_URL` overrides it); there is no Vite proxy and no `wwwroot` hosting. `http://localhost:5173` is in `Cors:AllowedOrigins`, so changing the UI host/port requires an API CORS update.
+- `Login` is a demo-only stub: it looks customers up by email and accepts any non-empty password, issues no token, and is not production auth. Demo emails exist only with `Data__UseInMemoryStubs=true`.
+- Stub-mode transfers never settle (the consumer is disabled), so the UI must keep explaining why they stay `PENDING`.
+- SOAP requests are built as strings with strict XML escaping and parsed with `DOMParser` by local name (tolerating a missing `*Result` wrapper). Keep the client-side validation rules in sync with `BankConnect.Api/Validation/RequestValidator.cs`.
