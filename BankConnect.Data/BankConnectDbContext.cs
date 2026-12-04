@@ -44,7 +44,7 @@ public class BankConnectDbContext : DbContext
             entity.Property(a => a.AccountId).ValueGeneratedNever(); // id asssignments are not a concern of data layer
             entity.Property(a => a.Iban).HasMaxLength(34).IsRequired();
             entity.Property(a => a.Currency).HasMaxLength(3).IsRequired();
-            entity.Property(a => a.Balance).HasPrecision(18, 2);
+            entity.Property(a => a.Balance).HasPrecision(18, 2).IsConcurrencyToken();
             entity.Property(a => a.Status).HasMaxLength(20).IsRequired();
             entity.HasIndex(a => a.Iban).IsUnique();
             entity.HasIndex(a => a.CustomerId);
@@ -65,7 +65,7 @@ public class BankConnectDbContext : DbContext
             entity.Property(t => t.Amount).HasPrecision(18, 2);
             entity.Property(t => t.Currency).HasMaxLength(3).IsRequired();
             entity.Property(t => t.Description).HasMaxLength(500);
-            entity.Property(t => t.Status).HasMaxLength(20).IsRequired();
+            entity.Property(t => t.Status).HasMaxLength(20).IsRequired().IsConcurrencyToken();
             entity.Property(t => t.FailureReason).HasMaxLength(500);
             entity.HasIndex(t => t.IdempotencyKey).IsUnique();
             entity.HasIndex(t => t.FromIban);
