@@ -112,6 +112,10 @@ app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseRouting();
 app.UseCors("SoapCorsPolicy");
 
+// Serve the compiled React SPA (wwwroot) and its default document before the SOAP endpoints.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 // Short-circuit CORS preflight OPTIONS requests on SOAP endpoints with 204 No Content
 app.Use(async (context, next) =>
 {
@@ -141,6 +145,10 @@ appBuilder.UseSoapEndpoint<ITransferService>(
     SoapConstants.Endpoints.TransferService,
     new SoapEncoderOptions { WriteEncoding = Encoding.UTF8 },
     SoapSerializer.DataContractSerializer);
+
+// React Router deep links (for example /transfer) fall back to the SPA shell. SOAP endpoints are
+// registered above, so they are matched first.
+app.MapFallbackToFile("index.html");
 
 app.Run();
 

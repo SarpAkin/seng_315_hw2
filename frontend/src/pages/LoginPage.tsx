@@ -13,8 +13,10 @@ type Mode = 'login' | 'create'
 type FaultDetails = ReturnType<typeof describeError>
 
 const demoCustomers = [
-  { name: 'Ayse Yilmaz', email: 'ayse.yilmaz@bankconnect.example' },
-  { name: 'Mehmet Kaya', email: 'mehmet.kaya@bankconnect.example' },
+  { name: 'Ada Lovelace', email: 'ada.lovelace@example.com', source: 'MariaDB seeder' },
+  { name: 'Grace Hopper', email: 'grace.hopper@example.com', source: 'MariaDB seeder' },
+  { name: 'Ayse Yilmaz', email: 'ayse.yilmaz@bankconnect.example', source: 'In-memory stubs' },
+  { name: 'Mehmet Kaya', email: 'mehmet.kaya@bankconnect.example', source: 'In-memory stubs' },
 ]
 
 export function LoginPage() {
@@ -204,8 +206,10 @@ export function LoginPage() {
           <p className="eyebrow">Demo access</p>
           <h2 id="demo-heading">Seeded demo customers</h2>
           <p className="muted">
-            These accounts exist only when the API runs with{' '}
-            <code>Data__UseInMemoryStubs=true</code>. Choose one and use any non-empty password.
+            MariaDB-seeded accounts are available in the Docker stack (or after running
+            <code> BankConnect.Seeder</code>). In-memory stub accounts exist only when the API runs
+            with <code>Data__UseInMemoryStubs=true</code>. Choose any entry and use any non-empty
+            password.
           </p>
 
           <ul className="demo-list">
@@ -214,6 +218,7 @@ export function LoginPage() {
                 <div>
                   <strong>{demoCustomer.name}</strong>
                   <span className="demo-email">{demoCustomer.email}</span>
+                  <span className="demo-email">{demoCustomer.source}</span>
                 </div>
                 <Button
                   variant="secondary"
