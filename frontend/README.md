@@ -1,8 +1,9 @@
 # BankConnect Frontend
 
-React + Vite + TypeScript single-page client for the BankConnect SOAP 1.1 API. It calls the API
-directly at `http://localhost:5080`; there is no Vite proxy and the SPA is not served by
-`BankConnect.Api`.
+React + Vite + TypeScript single-page client for the BankConnect SOAP 1.1 API. In development it
+calls the API directly at `http://localhost:5080` with no Vite proxy. In the Docker stack the SPA is
+compiled into `BankConnect.Api` and served from the same origin, so no separate frontend server
+runs there.
 
 ## Prerequisites
 
@@ -50,10 +51,13 @@ host/port requires updating that allowlist.
 `Login` is a demonstration-only stub: it looks a customer up by email and accepts **any non-empty
 password**. Credentials are not verified or stored and no token is issued.
 
-Demo customers exist only with `Data__UseInMemoryStubs=true`:
+The demo list in the UI covers both data modes:
 
-- `ayse.yilmaz@bankconnect.example`
-- `mehmet.kaya@bankconnect.example`
+- MariaDB seeder (`docker compose up --build`, or `BankConnect.Seeder`): `ada.lovelace@example.com`
+  and `grace.hopper@example.com`.
+- In-memory stubs (`Data__UseInMemoryStubs=true`): `ayse.yilmaz@bankconnect.example` and
+  `mehmet.kaya@bankconnect.example`.
 
-In that mode transfers stay `PENDING` because the background settlement consumer is disabled. The
-UI displays this caveat on the transfer status tracker.
+In stub mode transfers stay `PENDING` because the background settlement consumer is disabled. The
+UI displays this caveat on the transfer status tracker. The Docker stack uses the logging messaging
+stub too, so transfers stay `PENDING` there as well.

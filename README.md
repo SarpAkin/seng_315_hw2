@@ -1,6 +1,6 @@
 # BankConnect – Banking Customer Service Integration (SOAP API Layer)
 
-This repository contains the **SOAP 1.1 API Layer** (`BankConnect.Api`), the **Shared Contracts & Abstractions Layer** (`BankConnect.Abstractions`), the **EF Core Data Layer** (`BankConnect.Data`) targeting MariaDB through Pomelo, and the **xUnit Test Suite** (`BankConnect.Tests`) built on **.NET 8**, **ASP.NET Core**, and **SoapCore (`1.2.1.18`)** using `DataContractSerializer`.
+This repository contains the **SOAP 1.1 API Layer** (`BankConnect.Api`), the **Shared Contracts & Abstractions Layer** (`BankConnect.Abstractions`), the **EF Core Data Layer** (`BankConnect.Data`) targeting MariaDB through Pomelo, and the **xUnit Test Suite** (`BankConnect.Tests`) built on **.NET 8**, **ASP.NET Core**, and **SoapCore (`1.2.1.18`)** using `DataContractSerializer`. A Docker setup builds the React SPA into the API image, so one container serves both the SPA and the SOAP endpoints.
 
 ---
 
@@ -113,18 +113,49 @@ Data__UseInMemoryStubs=true dotnet run --project BankConnect.Api
 The server listens on the fixed local address **`http://localhost:5080`** (configured in `BankConnect.Api/Properties/launchSettings.json`). The stubs seed demo customers, accounts, and one completed transaction; the MariaDB schema contains **no demo rows** unless you run `BankConnect.Seeder`.
 
 ### Run the React frontend
-`frontend/` is a separate React + Vite + TypeScript project; it is intentionally **not** part of
-`BankConnect.sln`. With the stub API running, start the SPA from another terminal:
+`frontend/` is a React + Vite + TypeScript project; it is intentionally **not** part of
+`BankConnect.sln`. For hot-reload development, run the API and the Vite dev server separately:
 
 ```bash
+# terminal 1 (from the repository root)
+Data__UseInMemoryStubs=true dotnet run --project BankConnect.Api
+
+# terminal 2
 cd frontend
 npm install
 npm run dev
 ```
 
-The UI runs on **`http://localhost:5173`** and calls the API directly at `http://localhost:5080`
-(CORS already allows that origin). See `frontend/README.md` for the full script list, the
-`VITE_SOAP_BASE_URL` override, and the demo-login/stub-mode caveats.
+The Vite UI runs on **`http://localhost:5173`** and calls the API directly at
+`http://localhost:5080` (CORS already allows that origin). See `frontend/README.md` for the full
+script list and the `VITE_SOAP_BASE_URL` override. In the Docker stack below, the SPA is compiled
+into the API image and served from the same origin, so no separate frontend server is needed.
+
+### Run the full stack with Docker
+The root `Dockerfile` has one `runtime` target that serves both the SPA and the SOAP endpoints, plus
+a one-shot `seeder` target. `frontend-build` is only a Docker build stage; it compiles the SPA into
+the API image's `wwwroot` and does not run as a service.
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Open `http://localhost:5080` for the SPA and the three WSDLs at
+`http://localhost:5080/{CustomerService|AccountService|TransferService}.svc?wsdl`. Log in with
+`ada.lovelace@example.com` or `grace.hopper@example.com` (any non-empty password). The compose
+stack applies migrations and seeds those customers before the API starts.
+
+- The API container connects with `Server=mariadb`, built from the `MARIADB_*` values in `.env`.
+  Host-side `dotnet run` keeps using the `ConnectionStrings__DefaultConnection` value with
+  `Server=localhost`; do not reuse that value inside Docker.
+- `Messaging__UseInMemoryStubs` defaults to `true` in compose, so Azure Service Bus is not needed.
+  Set it to `false` only together with a real `ServiceBus__ConnectionString`.
+- `docker compose down -v` removes the MariaDB volume and therefore the demo data; the next
+  `docker compose up` recreates and reseeds the database.
+- The image build uses the .NET 10 SDK because `global.json` requires it, while the runtime image is
+  `aspnet:8.0` and all projects target `net8.0`. The runtime stays on .NET 8 because Pomelo 9 pins
+  EF Core 9 and there is no Pomelo 10 release.
 
 ---
 
