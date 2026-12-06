@@ -5,6 +5,7 @@ namespace BankConnect.Data;
 /// <summary>
 /// Provider-specific defaults kept in one place so MariaDB details do not leak into repositories.
 /// </summary>
+
 internal static class BankConnectDataDefaults
 {
     public const string ConnectionStringName = "DefaultConnection";
