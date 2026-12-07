@@ -38,6 +38,7 @@ public static class BankConnectDataServiceCollectionExtensions
             options.UseMySql(connectionString, BankConnectDataDefaults.ServerVersion));
 
         services.AddScoped<ICustomerRepository, CustomerRepository>();
+        services.AddScoped<ICustomerCredentialRepository, CustomerCredentialRepository>();
         services.AddScoped<IAccountRepository, AccountRepository>();
         services.AddScoped<ITransactionRepository, TransactionRepository>();
 

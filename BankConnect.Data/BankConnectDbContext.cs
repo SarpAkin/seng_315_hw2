@@ -21,6 +21,8 @@ public class BankConnectDbContext : DbContext
 
     public DbSet<TransactionDto> Transactions => Set<TransactionDto>();
 
+    public DbSet<CustomerCredentialDto> CustomerCredentials => Set<CustomerCredentialDto>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -35,6 +37,18 @@ public class BankConnectDbContext : DbContext
             entity.Property(c => c.Email).HasMaxLength(320).IsRequired();
             entity.Property(c => c.PhoneNumber).HasMaxLength(32).IsRequired();
             entity.HasIndex(c => c.Email).IsUnique();
+        });
+
+        modelBuilder.Entity<CustomerCredentialDto>(entity =>
+        {
+            entity.ToTable("CustomerCredentials");
+            entity.HasKey(c => c.CustomerId);
+            entity.Property(c => c.CustomerId).ValueGeneratedNever();
+            entity.Property(c => c.PasswordHash).HasMaxLength(512).IsRequired();
+            entity.HasOne<CustomerDto>()
+                .WithOne()
+                .HasForeignKey<CustomerCredentialDto>(c => c.CustomerId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<AccountDto>(entity =>

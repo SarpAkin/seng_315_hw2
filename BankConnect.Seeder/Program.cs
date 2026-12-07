@@ -1,5 +1,7 @@
+using BankConnect.Abstractions;
 using BankConnect.Abstractions.Models;
 using BankConnect.Data;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace BankConnect.Seeder;
@@ -47,6 +49,7 @@ public static class Program
         await db.Database.MigrateAsync();
 
         var now = DateTime.UtcNow;
+        var passwordHasher = new PasswordHasher<CustomerCredentialDto>();
 
         var ada = await EnsureCustomerAsync(
             db,
@@ -65,6 +68,9 @@ public static class Program
             "grace.hopper@example.com",
             "+905554445566",
             now);
+
+        await EnsureCredentialAsync(db, ada.CustomerId, passwordHasher, now);
+        await EnsureCredentialAsync(db, grace.CustomerId, passwordHasher, now);
 
         var adaTry = await EnsureAccountAsync(db, AdaTryAccountId, ada.CustomerId, "TR330006100519786457841326", "TRY", 25000.00m, now);
 
@@ -115,6 +121,32 @@ public static class Program
 
         Console.WriteLine("Seeding finished.");
         return 0;
+    }
+
+    private static async Task EnsureCredentialAsync(
+        BankConnectDbContext db,
+        Guid customerId,
+        IPasswordHasher<CustomerCredentialDto> passwordHasher,
+        DateTime now)
+    {
+        var existing = await db.CustomerCredentials.FirstOrDefaultAsync(c => c.CustomerId == customerId);
+        if (existing is not null)
+        {
+            Console.WriteLine($"Credentials for customer {customerId} already exist, skipping.");
+            return;
+        }
+
+        var credential = new CustomerCredentialDto
+        {
+            CustomerId = customerId,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        credential.PasswordHash = passwordHasher.HashPassword(credential, DemoCredentials.DemoPassword);
+
+        db.CustomerCredentials.Add(credential);
+        await db.SaveChangesAsync();
+        Console.WriteLine($"Inserted credentials for customer {customerId}.");
     }
 
     private static async Task<CustomerDto> EnsureCustomerAsync(
