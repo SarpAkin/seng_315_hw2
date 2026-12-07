@@ -16,6 +16,7 @@
         <cus:LastName>Sahin</cus:LastName>
         <cus:Email>elif.sahin@bankconnect.example</cus:Email>
         <cus:PhoneNumber>+905321234567</cus:PhoneNumber>
+        <cus:Password>Demo1234!</cus:Password>
       </cus:request>
     </cus:CreateCustomer>
   </soapenv:Body>
@@ -122,7 +123,7 @@
 
 <!-- ========================================================================= -->
 
-<!-- 4. Login - Request (demo-only stub: any non-empty password is accepted)
+<!-- 4. Login - Request (demo password: Demo1234!)
      SOAPAction: http://bankconnect.example/customer/CustomerService/Login -->
 <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
                   xmlns:cus="http://bankconnect.example/customer">
@@ -131,7 +132,7 @@
     <cus:Login>
       <cus:request>
         <cus:Email>ayse.yilmaz@bankconnect.example</cus:Email>
-        <cus:Password>demo</cus:Password>
+        <cus:Password>Demo1234!</cus:Password>
       </cus:request>
     </cus:Login>
   </soapenv:Body>
@@ -153,6 +154,9 @@
           <CreatedAt>2026-01-15T09:00:00Z</CreatedAt>
           <UpdatedAt>2026-01-15T09:00:00Z</UpdatedAt>
         </Customer>
+        <AccessToken>eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</AccessToken>
+        <TokenType>Bearer</TokenType>
+        <ExpiresAtUtc>2026-01-15T17:00:00Z</ExpiresAtUtc>
       </LoginResult>
     </LoginResponse>
   </s:Body>

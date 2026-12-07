@@ -53,6 +53,32 @@ public class BankFaultExceptionTransformer : IFaultExceptionTransformer
             faultDetail = typedFaultEx.Detail;
             faultDetail.CorrelationId ??= correlationId;
         }
+        else if (actualException is System.Security.Authentication.AuthenticationException)
+        {
+            _logger.LogWarning(
+                "SOAP authentication failure. CorrelationId={CorrelationId}",
+                correlationId);
+
+            faultDetail = new BankFault
+            {
+                Code = BankFaultCodes.Unauthenticated,
+                Message = "Authentication is required to access this operation.",
+                CorrelationId = correlationId
+            };
+        }
+        else if (actualException is UnauthorizedAccessException)
+        {
+            _logger.LogWarning(
+                "SOAP authorization failure. CorrelationId={CorrelationId}",
+                correlationId);
+
+            faultDetail = new BankFault
+            {
+                Code = BankFaultCodes.Forbidden,
+                Message = "You are not allowed to access this resource.",
+                CorrelationId = correlationId
+            };
+        }
         else
         {
             _logger.LogError(

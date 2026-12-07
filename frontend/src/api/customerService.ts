@@ -1,4 +1,4 @@
-import type { CreateCustomerInput, Customer, UpdateCustomerInput } from './types'
+import type { CreateCustomerInput, Customer, LoginResult, UpdateCustomerInput } from './types'
 import { callSoap } from './soapClient'
 import { SoapFaultError } from './errors'
 import { requiredDate, requiredText } from './xml'
@@ -24,7 +24,7 @@ function mapCustomer(payload: Element): Customer {
   }
 }
 
-export async function login(email: string, password: string): Promise<Customer> {
+export async function login(email: string, password: string): Promise<LoginResult> {
   const payload = await callSoap({
     service: 'customer',
     operation: 'Login',
@@ -34,7 +34,12 @@ export async function login(email: string, password: string): Promise<Customer> 
     ],
   })
 
-  return mapCustomer(payload)
+  return {
+    customer: mapCustomer(payload),
+    accessToken: requiredText(payload, 'AccessToken'),
+    tokenType: requiredText(payload, 'TokenType'),
+    expiresAtUtc: requiredDate(payload, 'ExpiresAtUtc'),
+  }
 }
 
 export async function createCustomer(input: CreateCustomerInput): Promise<Customer> {
@@ -46,6 +51,7 @@ export async function createCustomer(input: CreateCustomerInput): Promise<Custom
       { name: 'LastName', value: input.lastName.trim() },
       { name: 'Email', value: input.email.trim() },
       { name: 'PhoneNumber', value: input.phoneNumber.trim() },
+      { name: 'Password', value: input.password },
     ],
   })
 

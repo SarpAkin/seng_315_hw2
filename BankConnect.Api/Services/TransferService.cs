@@ -1,5 +1,6 @@
  32,77üs<-*69 542*0"1asqw^',/*-+/ing BankConnect.Abstractions.Interfaces;
 using BankConnect.Abstractions.Models;
+using BankConnect.Api.Auth;
 using BankConnect.Api.Contracts;
 using BankConnect.Api.Faults;
 using BankConnect.Api.Middleware;
@@ -9,8 +10,9 @@ namespace BankConnect.Api.Services;
 
 /// <summary>
 /// SOAP service implementation for money transfers and transaction queries.
-/// TransferMoney validates inputs, ensures idempotency by IdempotencyKey, persists a PENDING
-/// transaction, and publishes a TransferRequestMessage without directly moving account balances.
+/// TransferMoney validates inputs, ensures idempotency by IdempotencyKey, verifies the caller owns
+/// the source account, persists a PENDING transaction, and publishes a TransferRequestMessage
+/// without directly moving account balances.
 /// </summary>
 public class TransferService : ITransferService
 {
@@ -18,6 +20,7 @@ public class TransferService : ITransferService
     private readonly IAccountRepository _accountRepository;
     private readonly ICustomerRepository _customerRepository;
     private readonly ITransferRequestPublisher _publisher;
+    private readonly ICurrentCustomerAccessor _currentCustomerAccessor;
     private readonly ILogger<TransferService> _logger;
 
     public TransferService(
@@ -25,12 +28,14 @@ public class TransferService : ITransferService
         IAccountRepository accountRepository,
         ICustomerRepository customerRepository,
         ITransferRequestPublisher publisher,
+        ICurrentCustomerAccessor currentCustomerAccessor,
         ILogger<TransferService> logger)
     {
         _transactionRepository = transactionRepository;
         _accountRepository = accountRepository;
         _customerRepository = customerRepository;
         _publisher = publisher;
+        _currentCustomerAccessor = currentCustomerAccessor;
         _logger = logger;
     }
 
@@ -47,10 +52,22 @@ public class TransferService : ITransferService
         RequestValidator.ValidatePositiveAmount(request.Amount);
         var currency = RequestValidator.ValidateCurrency(request.Currency);
 
-        // 2. Idempotency check: if the same IdempotencyKey was already processed, return the existing TransactionId
+        var callerId = _currentCustomerAccessor.RequireCustomerId();
+
+        // 2. Idempotency check: if the same IdempotencyKey was already processed, return the existing
+        //    TransactionId only when the caller owns its source account. Never reveal another
+        //    customer's transaction ID.
         var existingTransaction = await _transactionRepository.GetByIdempotencyKeyAsync(normalizedIdempotencyKey);
         if (existingTransaction is not null)
         {
+            var existingSource = await _accountRepository.GetByIbanAsync(existingTransaction.FromIban);
+            if (existingSource is null || existingSource.CustomerId != callerId)
+            {
+                throw new BankFaultException(
+                    BankFaultCodes.DuplicateRequest,
+                    "A transfer with this IdempotencyKey already exists.");
+            }
+
             _logger.LogInformation(
                 "Idempotent transfer request detected for IdempotencyKey={IdempotencyKey}. Returning existing TransactionId={TransactionId}",
                 normalizedIdempotencyKey,
@@ -64,13 +81,20 @@ public class TransferService : ITransferService
             };
         }
 
-        // 3. Verify that both source and destination accounts exist
+        // 3. Verify that both source and destination accounts exist and that the caller owns the source.
         var fromAccount = await _accountRepository.GetByIbanAsync(fromIban);
         if (fromAccount is null)
         {
             throw new BankFaultException(
                 BankFaultCodes.AccountNotFound,
                 $"Source account with IBAN '{fromIban}' was not found.");
+        }
+
+        if (fromAccount.CustomerId != callerId)
+        {
+            throw new BankFaultException(
+                BankFaultCodes.Forbidden,
+                "You are not allowed to transfer money from another customer's account.");
         }
 
         var toAccount = await _accountRepository.GetByIbanAsync(toIban);
@@ -138,8 +162,21 @@ public class TransferService : ITransferService
         if (transaction is null)
         {
             throw new BankFaultException(
-                BankFaultCodes.ValidationError,
+                BankFaultCodes.TransactionNotFound,
                 $"Transaction with ID '{transactionId}' was not found.");
+        }
+
+        var callerId = _currentCustomerAccessor.RequireCustomerId();
+        var sourceAccount = await _accountRepository.GetByIbanAsync(transaction.FromIban);
+        var destinationAccount = await _accountRepository.GetByIbanAsync(transaction.ToIban);
+        var callerOwnsSource = sourceAccount?.CustomerId == callerId;
+        var callerOwnsDestination = destinationAccount?.CustomerId == callerId;
+
+        if (!callerOwnsSource && !callerOwnsDestination)
+        {
+            throw new BankFaultException(
+                BankFaultCodes.Forbidden,
+                "You are not allowed to access another customer's transaction.");
         }
 
         return new GetTransferStatusResponse
@@ -165,10 +202,20 @@ public class TransferService : ITransferService
                 "Either CustomerId or Iban must be provided to query transaction history.");
         }
 
+        var callerId = _currentCustomerAccessor.RequireCustomerId();
+
         Guid? customerId = null;
         if (hasCustomerId)
         {
             customerId = RequestValidator.ValidateRequiredGuid(request.CustomerId, "CustomerId");
+
+            if (customerId.Value != callerId)
+            {
+                throw new BankFaultException(
+                    BankFaultCodes.Forbidden,
+                    "You are not allowed to access another customer's transaction history.");
+            }
+
             var customer = await _customerRepository.GetByIdAsync(customerId.Value);
             if (customer is null)
             {
@@ -188,6 +235,13 @@ public class TransferService : ITransferService
                 throw new BankFaultException(
                     BankFaultCodes.AccountNotFound,
                     $"Account with IBAN '{normalizedIban}' was not found.");
+            }
+
+            if (account.CustomerId != callerId)
+            {
+                throw new BankFaultException(
+                    BankFaultCodes.Forbidden,
+                    "You are not allowed to access another customer's transaction history.");
             }
         }
 

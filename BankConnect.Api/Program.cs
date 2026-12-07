@@ -1,4 +1,5 @@
 using System.Text;
+using BankConnect.Api.Auth;
 using BankConnect.Api.Contracts;
 using BankConnect.Api.Faults;
 using BankConnect.Api.Middleware;
@@ -36,6 +37,19 @@ builder.Services.AddCors(options =>
 // 2. Register SoapCore and custom FaultExceptionTransformer so domain and unexpected errors return SOAP 1.1 BankFaults
 builder.Services.AddSoapCore();
 builder.Services.AddSingleton<IFaultExceptionTransformer, BankFaultExceptionTransformer>();
+
+// JWT bearer authentication. Must be registered before the SOAP endpoints so UseAuthentication()
+// can populate HttpContext.User for the ownership checks in the services.
+builder.Services.AddBankConnectJwtAuth(builder.Configuration, builder.Environment);
+
+// Protect every operation except those marked [AllowAnonymous] on the service contracts.
+builder.Services.AddSoapMessageProcessor(new AuthorizeOperationMessageProcessor(
+    new Dictionary<string, Type>
+    {
+        [SoapConstants.Endpoints.CustomerService.ToLowerInvariant()] = typeof(ICustomerService),
+        [SoapConstants.Endpoints.AccountService.ToLowerInvariant()] = typeof(IAccountService),
+        [SoapConstants.Endpoints.TransferService.ToLowerInvariant()] = typeof(ITransferService)
+    }));
 
 // 3. Register SOAP Service implementations
 builder.Services.AddScoped<ICustomerService, CustomerService>();
@@ -128,7 +142,11 @@ app.Use(async (context, next) =>
     await next();
 });
 
-// 7. Map SOAP 1.1 Endpoints with DataContractSerializer and ?wsdl generation
+// 7. Map SOAP 1.1 Endpoints with DataContractSerializer and ?wsdl generation.
+// Authentication runs after the OPTIONS short-circuit (CORS preflight stays unauthenticated) and
+// before SoapCore so HttpContext.User is populated and auth failures still become SOAP faults.
+app.UseAuthentication();
+
 var appBuilder = (IApplicationBuilder)app;
 
 appBuilder.UseSoapEndpoint<ICustomerService>(

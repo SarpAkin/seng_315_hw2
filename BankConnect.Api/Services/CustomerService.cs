@@ -1,8 +1,10 @@
 using BankConnect.Abstractions.Interfaces;
 using BankConnect.Abstractions.Models;
+using BankConnect.Api.Auth;
 using BankConnect.Api.Contracts;
 using BankConnect.Api.Faults;
 using BankConnect.Api.Validation;
+using Microsoft.AspNetCore.Identity;
 
 namespace BankConnect.Api.Services;
 
@@ -11,12 +13,31 @@ namespace BankConnect.Api.Services;
 /// </summary>
 public class CustomerService : ICustomerService
 {
+    private static readonly string DummyPasswordHash =
+        new PasswordHasher<CustomerCredentialDto>().HashPassword(
+            new CustomerCredentialDto(),
+            "BankConnect-Dummy-Password-1!");
+
     private readonly ICustomerRepository _customerRepository;
+    private readonly ICustomerCredentialRepository _credentialRepository;
+    private readonly IPasswordHasher<CustomerCredentialDto> _passwordHasher;
+    private readonly IJwtTokenService _tokenService;
+    private readonly ICurrentCustomerAccessor _currentCustomerAccessor;
     private readonly ILogger<CustomerService> _logger;
 
-    public CustomerService(ICustomerRepository customerRepository, ILogger<CustomerService> logger)
+    public CustomerService(
+        ICustomerRepository customerRepository,
+        ICustomerCredentialRepository credentialRepository,
+        IPasswordHasher<CustomerCredentialDto> passwordHasher,
+        IJwtTokenService tokenService,
+        ICurrentCustomerAccessor currentCustomerAccessor,
+        ILogger<CustomerService> logger)
     {
         _customerRepository = customerRepository;
+        _credentialRepository = credentialRepository;
+        _passwordHasher = passwordHasher;
+        _tokenService = tokenService;
+        _currentCustomerAccessor = currentCustomerAccessor;
         _logger = logger;
     }
 
@@ -27,6 +48,7 @@ public class CustomerService : ICustomerService
         var lastName = RequestValidator.ValidateRequiredString(request.LastName, "LastName");
         var email = RequestValidator.ValidateEmail(request.Email);
         var phone = RequestValidator.ValidateRequiredString(request.PhoneNumber, "PhoneNumber");
+        var password = RequestValidator.ValidateNewPassword(request.Password);
 
         var existingCustomer = await _customerRepository.GetByEmailAsync(email);
         if (existingCustomer is not null)
@@ -48,7 +70,15 @@ public class CustomerService : ICustomerService
             UpdatedAt = now
         };
 
-        var created = await _customerRepository.CreateAsync(dto);
+        var credential = new CustomerCredentialDto
+        {
+            CustomerId = dto.CustomerId,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        credential.PasswordHash = _passwordHasher.HashPassword(credential, password);
+
+        var created = await _customerRepository.CreateWithCredentialsAsync(dto, credential);
         _logger.LogInformation("Created customer {CustomerId} ({Email})", created.CustomerId, created.Email);
 
         return new CreateCustomerResponse
@@ -61,6 +91,8 @@ public class CustomerService : ICustomerService
     {
         RequestValidator.EnsureNotNull(request, nameof(GetCustomerRequest));
         var customerId = RequestValidator.ValidateRequiredGuid(request.CustomerId, "CustomerId");
+
+        EnsureCallerOwns(customerId);
 
         var customer = await _customerRepository.GetByIdAsync(customerId);
         if (customer is null)
@@ -80,6 +112,9 @@ public class CustomerService : ICustomerService
     {
         RequestValidator.EnsureNotNull(request, nameof(UpdateCustomerRequest));
         var customerId = RequestValidator.ValidateRequiredGuid(request.CustomerId, "CustomerId");
+
+        EnsureCallerOwns(customerId);
+
         var firstName = RequestValidator.ValidateRequiredString(request.FirstName, "FirstName");
         var lastName = RequestValidator.ValidateRequiredString(request.LastName, "LastName");
         var email = RequestValidator.ValidateEmail(request.Email);
@@ -123,31 +158,76 @@ public class CustomerService : ICustomerService
         };
     }
 
-    /// <summary>
-    /// Demonstration-only stub login: looks a customer up by email and accepts any non-empty password.
-    /// Credentials are neither verified nor stored, and no token or session is issued.
-    /// </summary>
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
         RequestValidator.EnsureNotNull(request, nameof(LoginRequest));
         var email = RequestValidator.ValidateEmail(request.Email);
-        RequestValidator.ValidateRequiredString(request.Password, "Password");
+        var password = RequestValidator.ValidateLoginPassword(request.Password);
 
         var customer = await _customerRepository.GetByEmailAsync(email);
-        if (customer is null)
+        var credential = customer is null
+            ? null
+            : await _credentialRepository.GetByCustomerIdAsync(customer.CustomerId);
+
+        if (customer is null || credential is null)
         {
-            throw new BankFaultException(
-                BankFaultCodes.CustomerNotFound,
-                $"Customer with email '{email}' was not found.");
+            // Verify against a static hash so unknown emails take a similar amount of time as a
+            // wrong password and cannot be distinguished by response timing.
+            _passwordHasher.VerifyHashedPassword(
+                new CustomerCredentialDto(),
+                DummyPasswordHash,
+                password);
+            throw InvalidCredentials();
         }
 
+        var verification = _passwordHasher.VerifyHashedPassword(credential, credential.PasswordHash, password);
+        if (verification == PasswordVerificationResult.Failed)
+        {
+            throw InvalidCredentials();
+        }
+
+        if (verification == PasswordVerificationResult.SuccessRehashNeeded)
+        {
+            try
+            {
+                var newHash = _passwordHasher.HashPassword(credential, password);
+                await _credentialRepository.UpdateHashAsync(credential.CustomerId, newHash, DateTime.UtcNow);
+            }
+            catch (Exception rehashError)
+            {
+                // A rehash is an optimization; never fail a valid login because it could not be persisted.
+                _logger.LogWarning(
+                    rehashError,
+                    "Could not persist rehashed password for customer {CustomerId}",
+                    customer.CustomerId);
+            }
+        }
+
+        var token = _tokenService.CreateToken(customer);
         _logger.LogInformation("Login succeeded for customer {CustomerId}", customer.CustomerId);
 
         return new LoginResponse
         {
-            Customer = MapToContract(customer)
+            Customer = MapToContract(customer),
+            AccessToken = token.AccessToken,
+            TokenType = token.TokenType,
+            ExpiresAtUtc = token.ExpiresAtUtc
         };
     }
+
+    private void EnsureCallerOwns(Guid customerId)
+    {
+        if (_currentCustomerAccessor.RequireCustomerId() != customerId)
+        {
+            throw new BankFaultException(
+                BankFaultCodes.Forbidden,
+                "You are not allowed to access another customer's data.");
+        }
+    }
+
+    private static BankFaultException InvalidCredentials() => new(
+        BankFaultCodes.InvalidCredentials,
+        "Email or password is incorrect.");
 
     private static CustomerContract MapToContract(CustomerDto dto) => new()
     {
@@ -160,4 +240,3 @@ public class CustomerService : ICustomerService
         UpdatedAt = dto.UpdatedAt
     };
 }
-

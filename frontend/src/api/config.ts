@@ -45,3 +45,5 @@ export function soapAction(service: 'customer' | 'account' | 'transfer', operati
 }
 
 export const CUSTOMER_STORAGE_KEY = 'bankconnect.customerId'
+export const ACCESS_TOKEN_STORAGE_KEY = 'bankconnect.accessToken'
+export const TOKEN_EXPIRES_AT_STORAGE_KEY = 'bankconnect.accessTokenExpiresAt'

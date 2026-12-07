@@ -1,24 +1,29 @@
 using System.Runtime.Serialization;
 using System.ServiceModel;
 using BankConnect.Api.Faults;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BankConnect.Api.Contracts;
 
 [ServiceContract(Name = SoapConstants.ServiceNames.Customer, Namespace = SoapConstants.Namespaces.Customer)]
 public interface ICustomerService
 {
+    [AllowAnonymous]
     [OperationContract(Name = "CreateCustomer")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<CreateCustomerResponse> CreateCustomerAsync(CreateCustomerRequest request);
 
+    [Authorize]
     [OperationContract(Name = "GetCustomer")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<GetCustomerResponse> GetCustomerAsync(GetCustomerRequest request);
 
+    [Authorize]
     [OperationContract(Name = "UpdateCustomer")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<UpdateCustomerResponse> UpdateCustomerAsync(UpdateCustomerRequest request);
 
+    [AllowAnonymous]
     [OperationContract(Name = "Login")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<LoginResponse> LoginAsync(LoginRequest request);
@@ -39,6 +44,15 @@ public class LoginResponse
 {
     [DataMember(Name = "Customer", Order = 1, IsRequired = true)]
     public CustomerContract Customer { get; set; } = new();
+
+    [DataMember(Name = "AccessToken", Order = 2, IsRequired = true)]
+    public string AccessToken { get; set; } = string.Empty;
+
+    [DataMember(Name = "TokenType", Order = 3, IsRequired = true)]
+    public string TokenType { get; set; } = "Bearer";
+
+    [DataMember(Name = "ExpiresAtUtc", Order = 4, IsRequired = true)]
+    public DateTime ExpiresAtUtc { get; set; }
 }
 
 [DataContract(Name = "CreateCustomerRequest", Namespace = SoapConstants.Namespaces.Customer)]
@@ -55,6 +69,9 @@ public class CreateCustomerRequest
 
     [DataMember(Name = "PhoneNumber", Order = 4, IsRequired = true)]
     public string PhoneNumber { get; set; } = string.Empty;
+
+    [DataMember(Name = "Password", Order = 5, IsRequired = true)]
+    public string Password { get; set; } = string.Empty;
 }
 
 [DataContract(Name = "CreateCustomerResponse", Namespace = SoapConstants.Namespaces.Customer)]

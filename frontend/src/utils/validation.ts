@@ -8,7 +8,10 @@ export const MAX_LENGTHS = {
   email: 320,
   phoneNumber: 32,
   description: 500,
+  password: 128,
 } as const
+
+export const MIN_PASSWORD_LENGTH = 8
 
 const IBAN_REGEX = /^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/
 const EMAIL_REGEX = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -76,6 +79,20 @@ export function validateCustomerFields(input: {
   }
   if (input.phoneNumber.trim().length > MAX_LENGTHS.phoneNumber) {
     return `Phone number must be at most ${MAX_LENGTHS.phoneNumber} characters.`
+  }
+
+  return null
+}
+
+export function validatePassword(value: string): string | null {
+  if (!value) {
+    return 'Password is required.'
+  }
+  if (value.length < MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+  }
+  if (value.length > MAX_LENGTHS.password) {
+    return `Password must be at most ${MAX_LENGTHS.password} characters.`
   }
 
   return null

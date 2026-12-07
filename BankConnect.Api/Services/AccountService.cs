@@ -1,5 +1,6 @@
 using BankConnect.Abstractions.Interfaces;
 using BankConnect.Abstractions.Models;
+using BankConnect.Api.Auth;
 using BankConnect.Api.Contracts;
 using BankConnect.Api.Faults;
 using BankConnect.Api.Validation;
@@ -13,15 +14,18 @@ public class AccountService : IAccountService
 {
     private readonly IAccountRepository _accountRepository;
     private readonly ICustomerRepository _customerRepository;
+    private readonly ICurrentCustomerAccessor _currentCustomerAccessor;
     private readonly ILogger<AccountService> _logger;
 
     public AccountService(
         IAccountRepository accountRepository,
         ICustomerRepository customerRepository,
+        ICurrentCustomerAccessor currentCustomerAccessor,
         ILogger<AccountService> logger)
     {
         _accountRepository = accountRepository;
         _customerRepository = customerRepository;
+        _currentCustomerAccessor = currentCustomerAccessor;
         _logger = logger;
     }
 
@@ -31,6 +35,8 @@ public class AccountService : IAccountService
         var customerId = RequestValidator.ValidateRequiredGuid(request.CustomerId, "CustomerId");
         var currency = RequestValidator.ValidateCurrency(request.Currency);
         RequestValidator.ValidateInitialDeposit(request.InitialDeposit);
+
+        EnsureCallerOwns(customerId);
 
         var customer = await _customerRepository.GetByIdAsync(customerId);
         if (customer is null)
@@ -82,6 +88,13 @@ public class AccountService : IAccountService
                 $"Account with IBAN '{iban}' was not found.");
         }
 
+        if (account.CustomerId != _currentCustomerAccessor.RequireCustomerId())
+        {
+            throw new BankFaultException(
+                BankFaultCodes.Forbidden,
+                "You are not allowed to access another customer's account.");
+        }
+
         return new GetBalanceResponse
         {
             Iban = account.Iban,
@@ -96,6 +109,8 @@ public class AccountService : IAccountService
     {
         RequestValidator.EnsureNotNull(request, nameof(GetAccountsByCustomerRequest));
         var customerId = RequestValidator.ValidateRequiredGuid(request.CustomerId, "CustomerId");
+
+        EnsureCallerOwns(customerId);
 
         var customer = await _customerRepository.GetByIdAsync(customerId);
         if (customer is null)
@@ -112,6 +127,16 @@ public class AccountService : IAccountService
             CustomerId = customerId.ToString("D"),
             Accounts = accounts.Select(MapToContract).ToList()
         };
+    }
+
+    private void EnsureCallerOwns(Guid customerId)
+    {
+        if (_currentCustomerAccessor.RequireCustomerId() != customerId)
+        {
+            throw new BankFaultException(
+                BankFaultCodes.Forbidden,
+                "You are not allowed to access another customer's data.");
+        }
     }
 
     private static string GenerateTurkishIban(Guid seed)

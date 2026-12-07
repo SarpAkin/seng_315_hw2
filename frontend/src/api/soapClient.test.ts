@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getAccountsByCustomer } from './accountService'
-import { NAMESPACES } from './config'
+import { NAMESPACES, ACCESS_TOKEN_STORAGE_KEY } from './config'
 import { login } from './customerService'
 import { SoapFaultError } from './errors'
 import { buildEnvelope } from './soapClient'
@@ -24,6 +24,9 @@ const loginResponse = `<?xml version="1.0" encoding="utf-8"?>
           <CreatedAt>2026-01-15T09:00:00Z</CreatedAt>
           <UpdatedAt>2026-01-15T09:00:00Z</UpdatedAt>
         </Customer>
+        <AccessToken>test-access-token</AccessToken>
+        <TokenType>Bearer</TokenType>
+        <ExpiresAtUtc>2026-01-15T17:00:00Z</ExpiresAtUtc>
       </LoginResult>
     </LoginResponse>
   </s:Body>
@@ -169,10 +172,12 @@ describe('buildEnvelope', () => {
 
 describe('callSoap integration', () => {
   beforeEach(() => {
+    localStorage.clear()
     vi.stubGlobal('fetch', vi.fn())
   })
 
   afterEach(() => {
+    localStorage.clear()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
@@ -181,11 +186,14 @@ describe('callSoap integration', () => {
     const fetchMock = vi.mocked(fetch)
     fetchMock.mockResolvedValue(mockResponse(loginResponse, 200, 'corr-response'))
 
-    const customer = await login('ayse.yilmaz@bankconnect.example', 'demo')
+    const result = await login('ayse.yilmaz@bankconnect.example', 'Demo1234!')
 
-    expect(customer.customerId).toBe('11111111-1111-1111-1111-111111111111')
-    expect(customer.firstName).toBe('Ayse')
-    expect(customer.createdAt).toBe('2026-01-15T09:00:00.000Z')
+    expect(result.customer.customerId).toBe('11111111-1111-1111-1111-111111111111')
+    expect(result.customer.firstName).toBe('Ayse')
+    expect(result.customer.createdAt).toBe('2026-01-15T09:00:00.000Z')
+    expect(result.accessToken).toBe('test-access-token')
+    expect(result.tokenType).toBe('Bearer')
+    expect(result.expiresAtUtc).toBe('2026-01-15T17:00:00.000Z')
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
@@ -199,6 +207,7 @@ describe('callSoap integration', () => {
       'http://bankconnect.example/customer/CustomerService/Login',
     )
     expect(headers.Accept).toBe('text/xml')
+    expect(headers.Authorization).toBeUndefined()
     expect(headers['X-Correlation-ID']).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     )
@@ -206,7 +215,19 @@ describe('callSoap integration', () => {
     const body = init?.body as string
     expect(body).toContain('<svc:Login>')
     expect(body).toContain('<svc:Email>ayse.yilmaz@bankconnect.example</svc:Email>')
-    expect(body).toContain('<svc:Password>demo</svc:Password>')
+    expect(body).toContain('<svc:Password>Demo1234!</svc:Password>')
+  })
+
+  it('sends a stored access token as a Bearer authorization header', async () => {
+    localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, 'stored-token')
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockResolvedValue(mockResponse(accountsResponse))
+
+    await getAccountsByCustomer('11111111-1111-1111-1111-111111111111')
+
+    const [, init] = fetchMock.mock.calls[0]
+    const headers = init?.headers as Record<string, string>
+    expect(headers.Authorization).toBe('Bearer stored-token')
   })
 
   it('parses the accounts list by local name', async () => {

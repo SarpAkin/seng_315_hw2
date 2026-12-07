@@ -52,8 +52,9 @@ Each SOAP 1.1 service exposes its WSDL definition at `?wsdl`:
 ## 4. Testing with Pre-Seeded Demo Data (in-memory stubs only)
 
 > The MariaDB schema has **no demo rows**. The IDs below exist only when the API runs with
-> `Data__UseInMemoryStubs=true`. Against MariaDB, create a customer with `CreateCustomer` and an
-> account with `OpenAccount` first, then use the returned `CustomerId` and `Iban` in the samples.
+> `Data__UseInMemoryStubs=true`. Against MariaDB, create a customer with `CreateCustomer` (it now
+> requires a `Password` of 8–128 characters) and an account with `OpenAccount` first, then use the
+> returned `CustomerId` and `Iban` in the samples (with the token from `Login`).
 
 The in-memory stubs (`AddInMemoryStubs()`) seed ready-to-use records on startup:
 
@@ -67,8 +68,18 @@ The in-memory stubs (`AddInMemoryStubs()`) seed ready-to-use records on startup:
   - `Email`: `mehmet.kaya@bankconnect.example`
   - `TRY Account IBAN`: `TR330006100519786457841328` (Balance: `12000.00 TRY`)
 
-The `Login` operation is a demo-only email lookup: send either demo email above with **any
-non-empty password**. It performs no credential verification and returns no token.
+The `Login` operation verifies the password against the customer's credential record. Use either
+demo email above with the demo password `Demo1234!`. A successful login returns the customer,
+`AccessToken`, `TokenType` (`Bearer`), and `ExpiresAtUtc`. `Login` and `CreateCustomer` are
+anonymous; every other operation requires an `Authorization` HTTP header with the returned token:
+
+```
+Authorization: Bearer <AccessToken from Login>
+```
+
+`GetCustomer`, `UpdateCustomer`, and all account/transfer operations also require the token subject
+to own the requested customer, IBAN, or transaction; otherwise they return `FORBIDDEN`. A missing or
+expired token returns `UNAUTHENTICATED`. In SoapUI, paste the header into the **Headers** tab.
 - **Demo Completed Transaction**:
   - `TransactionId`: `cccccccc-1111-1111-1111-111111111111`
   - `IdempotencyKey`: `dddddddd-1111-1111-1111-111111111111`

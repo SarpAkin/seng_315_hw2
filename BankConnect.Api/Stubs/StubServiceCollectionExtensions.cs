@@ -11,6 +11,7 @@ public static class StubServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddInMemoryStubs(this IServiceCollection services)
     {
+        services.AddSingleton<ICustomerCredentialRepository, InMemoryCustomerCredentialRepository>();
         services.AddSingleton<ICustomerRepository, InMemoryCustomerRepository>();
         services.AddSingleton<IAccountRepository, InMemoryAccountRepository>();
         services.AddSingleton<ITransactionRepository, InMemoryTransactionRepository>();

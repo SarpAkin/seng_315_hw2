@@ -1,7 +1,14 @@
-import { SERVICES, SOAP_BASE_URL, endpointUrl, soapAction } from './config'
+import {
+  ACCESS_TOKEN_STORAGE_KEY,
+  SERVICES,
+  SOAP_BASE_URL,
+  endpointUrl,
+  soapAction,
+} from './config'
 import { SoapFaultError } from './errors'
 import { childText, escapeXml, firstByLocalName, parseXml } from './xml'
 import { createId } from '../utils/idempotency'
+import { notifySessionExpired } from '../auth/sessionEvents'
 
 const SOAP_ENVELOPE_NAMESPACE = 'http://schemas.xmlsoap.org/soap/envelope/'
 const REQUEST_TIMEOUT_MS = 20_000
@@ -18,6 +25,14 @@ export interface SoapCall {
   service: SoapService
   operation: string
   fields: SoapField[]
+}
+
+function getStoredAccessToken(): string | null {
+  try {
+    return localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
+  } catch {
+    return null
+  }
 }
 
 export function buildEnvelope(namespace: string, operation: string, fields: SoapField[]): string {
@@ -55,6 +70,7 @@ export async function callSoap(call: SoapCall): Promise<Element> {
   const envelope = buildEnvelope(definition.namespace, call.operation, call.fields)
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  const accessToken = getStoredAccessToken()
 
   let response: Response
   try {
@@ -68,6 +84,7 @@ export async function callSoap(call: SoapCall): Promise<Element> {
         SOAPAction: soapAction(call.service, call.operation),
         Accept: 'text/xml',
         'X-Correlation-ID': createId(),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
       body: envelope,
     })
@@ -103,6 +120,9 @@ export async function callSoap(call: SoapCall): Promise<Element> {
 
   const fault = parseFault(document, responseCorrelationId, response.status)
   if (fault) {
+    if (fault.code === 'UNAUTHENTICATED') {
+      notifySessionExpired()
+    }
     throw fault
   }
 

@@ -46,17 +46,28 @@ The API must allow the frontend origin. `http://localhost:5173` is already in
 `BankConnect.Api/appsettings.json` under `Cors:AllowedOrigins`; running the UI on another
 host/port requires updating that allowlist.
 
-## Stub login and demo data
+## Login, JWT, and demo data
 
-`Login` is a demonstration-only stub: it looks a customer up by email and accepts **any non-empty
-password**. Credentials are not verified or stored and no token is issued.
+`Login` verifies the password against the API's `CustomerCredentials` table and returns a signed
+8-hour JWT plus the customer record. The SPA stores the token, its expiry, and the customer ID in
+`localStorage` and sends `Authorization: Bearer <token>` on every SOAP call. A `UNAUTHENTICATED`
+fault clears the stored session and returns to `/login`; a `FORBIDDEN` fault means the token is valid
+but does not own the requested data. This is still a demo: there is no refresh token or server-side
+revocation, and production must terminate TLS because `localStorage` is readable by XSS.
 
-The demo list in the UI covers both data modes:
+`Create customer` now also collects a password (minimum 8, maximum 128 characters) and immediately
+signs in with the same credentials.
+
+The demo list in the UI covers both data modes and uses the shared demo password `Demo1234!`:
 
 - MariaDB seeder (`docker compose up --build`, or `BankConnect.Seeder`): `ada.lovelace@example.com`
   and `grace.hopper@example.com`.
 - In-memory stubs (`Data__UseInMemoryStubs=true`): `ayse.yilmaz@bankconnect.example` and
   `mehmet.kaya@bankconnect.example`.
+
+Customers created before the credentials migration do not automatically receive credentials; only
+the seeded demo customers are backfilled. Provisioning/reset for other existing customers is out of
+scope.
 
 In stub mode transfers stay `PENDING` because the background settlement consumer is disabled. The
 UI displays this caveat on the transfer status tracker. The Docker stack uses the logging messaging

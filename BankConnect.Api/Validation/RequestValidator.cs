@@ -148,5 +148,48 @@ public static partial class RequestValidator
 
         return normalized;
     }
+
+    public static string ValidateNewPassword(string? password)
+    {
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            throw new BankFaultException(BankFaultCodes.ValidationError, "Password is required.");
+        }
+
+        // Passwords are intentionally not trimmed: leading/trailing spaces are part of the secret.
+        if (password.Length < 8)
+        {
+            throw new BankFaultException(
+                BankFaultCodes.ValidationError,
+                "Password must be at least 8 characters long.");
+        }
+
+        if (password.Length > 128)
+        {
+            throw new BankFaultException(
+                BankFaultCodes.ValidationError,
+                "Password must be at most 128 characters long.");
+        }
+
+        return password;
+    }
+
+    public static string ValidateLoginPassword(string? password)
+    {
+        if (string.IsNullOrEmpty(password))
+        {
+            throw new BankFaultException(BankFaultCodes.ValidationError, "Password is required.");
+        }
+
+        // No minimum length on login so existing credentials keep working; only bound the input.
+        if (password.Length > 128)
+        {
+            throw new BankFaultException(
+                BankFaultCodes.ValidationError,
+                "Password must be at most 128 characters long.");
+        }
+
+        return password;
+    }
 }
 

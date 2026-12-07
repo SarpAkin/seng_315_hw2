@@ -12,15 +12,27 @@ export interface Customer {
   updatedAt: string
 }
 
+export interface LoginResult {
+  customer: Customer
+  accessToken: string
+  tokenType: string
+  expiresAtUtc: string
+}
+
 export interface CreateCustomerInput {
   firstName: string
   lastName: string
   email: string
   phoneNumber: string
+  password: string
 }
 
-export interface UpdateCustomerInput extends CreateCustomerInput {
+export interface UpdateCustomerInput {
   customerId: string
+  firstName: string
+  lastName: string
+  email: string
+  phoneNumber: string
 }
 
 export interface Account {

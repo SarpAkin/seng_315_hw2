@@ -1,20 +1,24 @@
 using System.Runtime.Serialization;
 using System.ServiceModel;
 using BankConnect.Api.Faults;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BankConnect.Api.Contracts;
 
 [ServiceContract(Name = SoapConstants.ServiceNames.Transfer, Namespace = SoapConstants.Namespaces.Transfer)]
 public interface ITransferService
 {
+    [Authorize]
     [OperationContract(Name = "TransferMoney")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<TransferMoneyResponse> TransferMoneyAsync(TransferMoneyRequest request);
 
+    [Authorize]
     [OperationContract(Name = "GetTransferStatus")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<GetTransferStatusResponse> GetTransferStatusAsync(GetTransferStatusRequest request);
 
+    [Authorize]
     [OperationContract(Name = "GetTransactionHistory")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<GetTransactionHistoryResponse> GetTransactionHistoryAsync(GetTransactionHistoryRequest request);

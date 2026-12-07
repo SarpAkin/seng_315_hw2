@@ -1,3 +1,6 @@
+using BankConnect.Abstractions.Interfaces;
+using BankConnect.Abstractions.Models;
+using BankConnect.Api.Auth;
 using BankConnect.Api.Contracts;
 using BankConnect.Api.Faults;
 using BankConnect.Api.Services;
@@ -20,11 +23,13 @@ public class TransferServiceTests
         var accountRepo = new InMemoryAccountRepository();
         var transactionRepo = new InMemoryTransactionRepository(accountRepo);
         var publisher = new LoggingTransferRequestPublisher(NullLogger<LoggingTransferRequestPublisher>.Instance);
+        var currentCustomerAccessor = new FakeCurrentCustomerAccessor();
         var service = new TransferService(
             transactionRepo,
             accountRepo,
             customerRepo,
             publisher,
+            currentCustomerAccessor,
             NullLogger<TransferService>.Instance);
 
         return (service, customerRepo, accountRepo, transactionRepo, publisher);
@@ -142,6 +147,79 @@ public class TransferServiceTests
         Assert.Contains(
             historyResponse.Transactions,
             t => t.TransactionId == InMemoryTransactionRepository.DemoCompletedTransactionId.ToString("D"));
+    }
+
+    [Fact]
+    public async Task TransferMoney_SourceAccountBelongsToAnotherCustomer_ThrowsForbidden()
+    {
+        var (service, _, _, _, publisher) = CreateSut();
+
+        var request = new TransferMoneyRequest
+        {
+            IdempotencyKey = Guid.NewGuid().ToString("D"),
+            FromIban = InMemoryAccountRepository.DemoAccount2TryIban,
+            ToIban = InMemoryAccountRepository.DemoAccount1TryIban,
+            Amount = 100.00m,
+            Currency = "TRY"
+        };
+
+        var ex = await Assert.ThrowsAsync<BankFaultException>(() => service.TransferMoneyAsync(request));
+        Assert.Equal(BankFaultCodes.Forbidden, ex.Code);
+        Assert.Empty(publisher.PublishedMessages);
+    }
+
+    [Fact]
+    public async Task TransferMoney_IdempotencyKeyOwnedByAnotherCustomer_ThrowsDuplicateRequestWithoutLeakingTransactionId()
+    {
+        var (service, _, _, transactionRepo, publisher) = CreateSut();
+        var idempotencyKey = Guid.NewGuid().ToString("D");
+        var now = DateTime.UtcNow;
+
+        await transactionRepo.CreatePendingAsync(new TransactionDto
+        {
+            TransactionId = Guid.NewGuid(),
+            IdempotencyKey = idempotencyKey,
+            FromIban = InMemoryAccountRepository.DemoAccount2TryIban,
+            ToIban = InMemoryAccountRepository.DemoAccount1TryIban,
+            Amount = 25.00m,
+            Currency = "TRY",
+            Status = "PENDING",
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+
+        var request = new TransferMoneyRequest
+        {
+            IdempotencyKey = idempotencyKey,
+            FromIban = InMemoryAccountRepository.DemoAccount1TryIban,
+            ToIban = InMemoryAccountRepository.DemoAccount2TryIban,
+            Amount = 25.00m,
+            Currency = "TRY"
+        };
+
+        var ex = await Assert.ThrowsAsync<BankFaultException>(() => service.TransferMoneyAsync(request));
+        Assert.Equal(BankFaultCodes.DuplicateRequest, ex.Code);
+        Assert.DoesNotContain(idempotencyKey, ex.Message);
+        Assert.Empty(publisher.PublishedMessages);
+    }
+
+    [Fact]
+    public async Task GetTransferStatus_UnknownTransaction_ReturnsTransactionNotFound()
+    {
+        var (service, _, _, _, _) = CreateSut();
+
+        var ex = await Assert.ThrowsAsync<BankFaultException>(
+            () => service.GetTransferStatusAsync(new GetTransferStatusRequest
+            {
+                TransactionId = Guid.NewGuid().ToString("D")
+            }));
+
+        Assert.Equal(BankFaultCodes.TransactionNotFound, ex.Code);
+    }
+
+    private sealed class FakeCurrentCustomerAccessor : ICurrentCustomerAccessor
+    {
+        public Guid RequireCustomerId() => InMemoryCustomerRepository.DemoCustomer1Id;
     }
 }
 

@@ -1,20 +1,24 @@
 using System.Runtime.Serialization;
 using System.ServiceModel;
 using BankConnect.Api.Faults;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BankConnect.Api.Contracts;
 
 [ServiceContract(Name = SoapConstants.ServiceNames.Account, Namespace = SoapConstants.Namespaces.Account)]
 public interface IAccountService
 {
+    [Authorize]
     [OperationContract(Name = "OpenAccount")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<OpenAccountResponse> OpenAccountAsync(OpenAccountRequest request);
 
+    [Authorize]
     [OperationContract(Name = "GetBalance")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<GetBalanceResponse> GetBalanceAsync(GetBalanceRequest request);
 
+    [Authorize]
     [OperationContract(Name = "GetAccountsByCustomer")]
     [FaultContract(typeof(BankFault), Name = "BankFault", Namespace = SoapConstants.Namespaces.Faults)]
     Task<GetAccountsByCustomerResponse> GetAccountsByCustomerAsync(GetAccountsByCustomerRequest request);

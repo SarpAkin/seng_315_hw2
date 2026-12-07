@@ -14,9 +14,14 @@ import {
   login as loginRequest,
   updateCustomer as updateCustomerRequest,
 } from '../api/customerService'
-import { CUSTOMER_STORAGE_KEY } from '../api/config'
+import {
+  ACCESS_TOKEN_STORAGE_KEY,
+  CUSTOMER_STORAGE_KEY,
+  TOKEN_EXPIRES_AT_STORAGE_KEY,
+} from '../api/config'
 import { errorMessage, isSoapFaultError } from '../api/errors'
-import type { CreateCustomerInput, Customer, UpdateCustomerInput } from '../api/types'
+import type { CreateCustomerInput, Customer, LoginResult, UpdateCustomerInput } from '../api/types'
+import { subscribeToSessionExpired } from './sessionEvents'
 
 interface SessionValue {
   customer: Customer | null
@@ -31,8 +36,28 @@ interface SessionValue {
 
 const SessionContext = createContext<SessionValue | null>(null)
 
+const SESSION_CLEARING_FAULT_CODES = new Set([
+  'CUSTOMER_NOT_FOUND',
+  'VALIDATION_ERROR',
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+])
+
 function clearStoredSession(): void {
   localStorage.removeItem(CUSTOMER_STORAGE_KEY)
+  localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
+  localStorage.removeItem(TOKEN_EXPIRES_AT_STORAGE_KEY)
+}
+
+function storeSession(result: LoginResult): void {
+  localStorage.setItem(CUSTOMER_STORAGE_KEY, result.customer.customerId)
+  localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, result.accessToken)
+  localStorage.setItem(TOKEN_EXPIRES_AT_STORAGE_KEY, result.expiresAtUtc)
+}
+
+function isExpired(expiresAtUtc: string): boolean {
+  const expiresAt = Date.parse(expiresAtUtc)
+  return Number.isNaN(expiresAt) || expiresAt <= Date.now()
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -44,8 +69,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const storedCustomerId = localStorage.getItem(CUSTOMER_STORAGE_KEY)
+    const storedToken = localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
+    const storedExpiresAt = localStorage.getItem(TOKEN_EXPIRES_AT_STORAGE_KEY)
 
-    if (!storedCustomerId) {
+    if (!storedCustomerId || !storedToken || !storedExpiresAt || isExpired(storedExpiresAt)) {
+      clearStoredSession()
       setCustomer(null)
       setBooting(false)
       return
@@ -66,10 +94,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           return
         }
 
-        if (
-          isSoapFaultError(error) &&
-          (error.code === 'CUSTOMER_NOT_FOUND' || error.code === 'VALIDATION_ERROR')
-        ) {
+        if (isSoapFaultError(error) && SESSION_CLEARING_FAULT_CODES.has(error.code)) {
           clearStoredSession()
           setCustomer(null)
           return
@@ -88,30 +113,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [bootAttempt])
 
+  useEffect(() => {
+    return subscribeToSessionExpired(() => {
+      clearStoredSession()
+      setCustomer(null)
+      navigate('/login')
+    })
+  }, [navigate])
+
   const retryBootstrap = useCallback(() => {
     setBootAttempt((attempt) => attempt + 1)
   }, [])
 
   const login = useCallback(
     async (email: string, password: string) => {
-      const nextCustomer = await loginRequest(email, password)
-      setCustomer(nextCustomer)
-      localStorage.setItem(CUSTOMER_STORAGE_KEY, nextCustomer.customerId)
+      const result = await loginRequest(email, password)
+      storeSession(result)
+      setCustomer(result.customer)
       navigate('/')
-      return nextCustomer
+      return result.customer
     },
     [navigate],
   )
 
   const createCustomer = useCallback(
     async (input: CreateCustomerInput) => {
-      const nextCustomer = await createCustomerRequest(input)
-      setCustomer(nextCustomer)
-      localStorage.setItem(CUSTOMER_STORAGE_KEY, nextCustomer.customerId)
-      navigate('/')
-      return nextCustomer
+      await createCustomerRequest(input)
+      // Reuse the login path so registration and the immediate sign-in share storage logic.
+      return login(input.email, input.password)
     },
-    [navigate],
+    [login],
   )
 
   const updateCustomer = useCallback(async (input: UpdateCustomerInput) => {

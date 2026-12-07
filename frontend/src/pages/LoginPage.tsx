@@ -6,11 +6,13 @@ import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { TextField } from '../components/Field'
 import { Spinner } from '../components/Spinner'
-import { MAX_LENGTHS, isValidEmail, validateCustomerFields } from '../utils/validation'
+import { MAX_LENGTHS, MIN_PASSWORD_LENGTH, isValidEmail, validateCustomerFields, validatePassword } from '../utils/validation'
 
 type Mode = 'login' | 'create'
 
 type FaultDetails = ReturnType<typeof describeError>
+
+const DEMO_PASSWORD = 'Demo1234!'
 
 const demoCustomers = [
   { name: 'Ada Lovelace', email: 'ada.lovelace@example.com', source: 'MariaDB seeder' },
@@ -73,6 +75,12 @@ export function LoginPage() {
         setError({ code: 'VALIDATION_ERROR', message: validationMessage })
         return
       }
+
+      const passwordMessage = validatePassword(password)
+      if (passwordMessage) {
+        setError({ code: 'VALIDATION_ERROR', message: passwordMessage })
+        return
+      }
     }
 
     setPending(true)
@@ -80,7 +88,7 @@ export function LoginPage() {
       if (mode === 'login') {
         await login(email, password)
       } else {
-        await createCustomer({ firstName, lastName, email, phoneNumber })
+        await createCustomer({ firstName, lastName, email, phoneNumber, password })
       }
     } catch (caught) {
       setError(describeError(caught))
@@ -127,7 +135,7 @@ export function LoginPage() {
           <h2 id="auth-heading">{mode === 'login' ? 'Welcome back' : 'Create a customer'}</h2>
           <p className="muted">
             {mode === 'login'
-              ? 'Resolve a customer by email to open the demo dashboard.'
+              ? 'Sign in with your customer email and password.'
               : 'Create a customer, then continue straight to the dashboard.'}
           </p>
 
@@ -177,18 +185,23 @@ export function LoginPage() {
                 placeholder="+905551112233"
                 required
               />
-            ) : (
-              <TextField
-                id="password"
-                label="Password"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete="current-password"
-                hint="Any non-empty password is accepted in this demo."
-                required
-              />
-            )}
+            ) : null}
+
+            <TextField
+              id="password"
+              label="Password"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              maxLength={MAX_LENGTHS.password}
+              autoComplete={mode === 'create' ? 'new-password' : 'current-password'}
+              hint={
+                mode === 'create'
+                  ? `At least ${MIN_PASSWORD_LENGTH} characters.`
+                  : `Demo password: ${DEMO_PASSWORD}`
+              }
+              required
+            />
 
             {error ? (
               <Alert tone="error" code={error.code} correlationId={error.correlationId}>
@@ -208,8 +221,8 @@ export function LoginPage() {
           <p className="muted">
             MariaDB-seeded accounts are available in the Docker stack (or after running
             <code> BankConnect.Seeder</code>). In-memory stub accounts exist only when the API runs
-            with <code>Data__UseInMemoryStubs=true</code>. Choose any entry and use any non-empty
-            password.
+            with <code>Data__UseInMemoryStubs=true</code>. Choose any entry and use the demo password
+            <code> {DEMO_PASSWORD}</code>.
           </p>
 
           <ul className="demo-list">
@@ -226,7 +239,7 @@ export function LoginPage() {
                   onClick={() => {
                     setMode('login')
                     setEmail(demoCustomer.email)
-                    setPassword('demo')
+                    setPassword(DEMO_PASSWORD)
                     setError(null)
                   }}
                 >
@@ -237,8 +250,9 @@ export function LoginPage() {
           </ul>
 
           <p className="notice">
-            Demo login is not real authentication: credentials are never verified, no token is
-            issued, and the rest of the API is unauthenticated.
+            Demo credentials are verified and a signed JWT is issued, but this remains a demo: the
+            token is stored in <code>localStorage</code>. Production deployments must terminate TLS
+            and add refresh/revocation flows.
           </p>
         </aside>
       </div>

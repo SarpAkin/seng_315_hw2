@@ -13,5 +13,9 @@ public sealed class BankConnectApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("Data:UseInMemoryStubs", "true");
         builder.UseSetting("Messaging:UseInMemoryStubs", "true");
+        builder.UseSetting("Auth:Jwt:Issuer", "BankConnect.Tests");
+        builder.UseSetting("Auth:Jwt:Audience", "BankConnect.Tests.Spa");
+        builder.UseSetting("Auth:Jwt:SigningKey", "integration-test-signing-key-32-bytes-minimum");
+        builder.UseSetting("Auth:Jwt:AccessTokenMinutes", "60");
     }
 }

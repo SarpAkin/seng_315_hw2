@@ -138,13 +138,17 @@ the API image's `wwwroot` and does not run as a service.
 
 ```bash
 cp .env.example .env
+# Generate a JWT signing key and paste it into Auth__Jwt__SigningKey in .env
+# (the API fails fast in Production without a real key):
+openssl rand -base64 48
 docker compose up --build
 ```
 
 Open `http://localhost:5080` for the SPA and the three WSDLs at
 `http://localhost:5080/{CustomerService|AccountService|TransferService}.svc?wsdl`. Log in with
-`ada.lovelace@example.com` or `grace.hopper@example.com` (any non-empty password). The compose
-stack applies migrations and seeds those customers before the API starts.
+`ada.lovelace@example.com` or `grace.hopper@example.com` and the demo password `Demo1234!`. The
+compose stack applies migrations and seeds those customers plus their credentials before the API
+starts.
 
 - The API container connects with `Server=mariadb`, built from the `MARIADB_*` values in `.env`.
   Host-side `dotnet run` keeps using the `ConnectionStrings__DefaultConnection` value with
@@ -167,15 +171,25 @@ stack applies migrations and seeds those customers before the API starts.
 | **AccountService** | `/AccountService.svc` | `http://localhost:5080/AccountService.svc?wsdl` | `http://bankconnect.example/account` | `OpenAccount`, `GetBalance`, `GetAccountsByCustomer` |
 | **TransferService** | `/TransferService.svc` | `http://localhost:5080/TransferService.svc?wsdl` | `http://bankconnect.example/transfer` | `TransferMoney`, `GetTransferStatus`, `GetTransactionHistory` |
 
-> **Demo-only login:** `Login` looks a customer up by email and accepts **any non-empty password**.
-> It neither verifies nor stores credentials and issues no auth token or session. It exists only so
-> the demo frontend can resolve a customer; the rest of the API remains unauthenticated.
+> **Authentication:** `Login` verifies the password against the `CustomerCredentials` table and,
+> on success, returns an 8-hour HS256 JWT (`AccessToken`, `TokenType = Bearer`, `ExpiresAtUtc`).
+> `Login`, `CreateCustomer`, and the WSDL stay anonymous. Every other operation requires
+> `Authorization: Bearer <token>` and verifies that the token subject owns the requested
+> customer, account, or transaction. Missing/expired tokens return `UNAUTHENTICATED`; valid tokens
+> for another customer's data return `FORBIDDEN`. Tokens are stored in `localStorage` by the demo SPA
+> and there is no server-side revocation or refresh flow: production deployments must terminate TLS
+> in front of the API and treat the token lifetime as the session lifetime.
 
 ### Fault Contract (`http://bankconnect.example/faults`)
 All operations declare `[FaultContract(typeof(BankFault))]`. Business and unexpected errors return a SOAP 1.1 `<s:Fault>` containing `<detail><BankFault>` with:
-- `Code`: `INVALID_AMOUNT`, `ACCOUNT_NOT_FOUND`, `CUSTOMER_NOT_FOUND`, `DUPLICATE_REQUEST`, `VALIDATION_ERROR`, or `INTERNAL_ERROR`
+- `Code`: `INVALID_AMOUNT`, `ACCOUNT_NOT_FOUND`, `CUSTOMER_NOT_FOUND`, `DUPLICATE_REQUEST`, `VALIDATION_ERROR`, `INVALID_CREDENTIALS`, `UNAUTHENTICATED`, `FORBIDDEN`, `TRANSACTION_NOT_FOUND`, or `INTERNAL_ERROR`
 - `Message`: Human-readable error summary (stack traces are never leaked)
 - `CorrelationId`: Per-request correlation ID (`X-Correlation-ID`)
+
+> Authentication failures are still SOAP faults. SoapCore sets HTTP `401` for a missing/invalid
+> token and HTTP `403` for a processor-level authorization denial, while ownership `FORBIDDEN`
+> faults raised by the services return HTTP `500`. Clients must branch on `<Code>`, not the HTTP
+> status.
 
 ---
 

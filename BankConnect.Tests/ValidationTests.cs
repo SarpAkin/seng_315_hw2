@@ -101,5 +101,71 @@ public class ValidationTests
         var email = RequestValidator.ValidateEmail("  customer@bankconnect.example ");
         Assert.Equal("customer@bankconnect.example", email);
     }
+
+    [Theory]
+    [InlineData("short")] // 5 chars
+    [InlineData("1234567")] // 7 chars
+    public void ValidateNewPassword_ShorterThanMinimum_ThrowsValidationError(string password)
+    {
+        var ex = Assert.Throws<BankFaultException>(() => RequestValidator.ValidateNewPassword(password));
+        Assert.Equal(BankFaultCodes.ValidationError, ex.Code);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("        ")]
+    public void ValidateNewPassword_Blank_ThrowsValidationError(string? password)
+    {
+        var ex = Assert.Throws<BankFaultException>(() => RequestValidator.ValidateNewPassword(password));
+        Assert.Equal(BankFaultCodes.ValidationError, ex.Code);
+    }
+
+    [Fact]
+    public void ValidateNewPassword_LongerThanMaximum_ThrowsValidationError()
+    {
+        var password = new string('a', 129);
+
+        var ex = Assert.Throws<BankFaultException>(() => RequestValidator.ValidateNewPassword(password));
+        Assert.Equal(BankFaultCodes.ValidationError, ex.Code);
+    }
+
+    [Fact]
+    public void ValidateNewPassword_ValidPassword_IsNotTrimmed()
+    {
+        const string password = "  Demo1234!  ";
+
+        var result = RequestValidator.ValidateNewPassword(password);
+
+        Assert.Equal(password, result);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public void ValidateLoginPassword_Empty_ThrowsValidationError(string? password)
+    {
+        var ex = Assert.Throws<BankFaultException>(() => RequestValidator.ValidateLoginPassword(password));
+        Assert.Equal(BankFaultCodes.ValidationError, ex.Code);
+    }
+
+    [Fact]
+    public void ValidateLoginPassword_ShortButNonEmpty_IsAcceptedWithoutMinimum()
+    {
+        const string password = "abc";
+
+        var result = RequestValidator.ValidateLoginPassword(password);
+
+        Assert.Equal(password, result);
+    }
+
+    [Fact]
+    public void ValidateLoginPassword_LongerThanMaximum_ThrowsValidationError()
+    {
+        var password = new string('a', 129);
+
+        var ex = Assert.Throws<BankFaultException>(() => RequestValidator.ValidateLoginPassword(password));
+        Assert.Equal(BankFaultCodes.ValidationError, ex.Code);
+    }
 }
 
