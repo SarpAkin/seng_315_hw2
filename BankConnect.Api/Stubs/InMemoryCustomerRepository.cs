@@ -13,9 +13,13 @@ public class InMemoryCustomerRepository : ICustomerRepository
     public static readonly Guid DemoCustomer2Id = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     private readonly ConcurrentDictionary<Guid, CustomerDto> _customers = new();
+    private readonly ICustomerCredentialRepository? _credentialRepository;
+    private readonly object _syncLock = new();
 
-    public InMemoryCustomerRepository()
+    public InMemoryCustomerRepository(ICustomerCredentialRepository? credentialRepository = null)
     {
+        _credentialRepository = credentialRepository;
+
         var seedTime = new DateTime(2026, 1, 15, 9, 0, 0, DateTimeKind.Utc);
 
         _customers[DemoCustomer1Id] = new CustomerDto
@@ -46,6 +50,47 @@ public class InMemoryCustomerRepository : ICustomerRepository
         var copy = Clone(customer);
         _customers[copy.CustomerId] = copy;
         return Task.FromResult(Clone(copy));
+    }
+
+    public async Task<CustomerDto> CreateWithCredentialsAsync(
+        CustomerDto customer,
+        CustomerCredentialDto credential,
+        CancellationToken ct = default)
+    {
+        if (credential.CustomerId != customer.CustomerId)
+        {
+            throw new ArgumentException(
+                "Credential CustomerId must match the customer CustomerId.",
+                nameof(credential));
+        }
+
+        if (_credentialRepository is null)
+        {
+            throw new InvalidOperationException(
+                "The in-memory customer repository was created without a credential repository, " +
+                "so it cannot persist credentials.");
+        }
+
+        var copy = Clone(customer);
+
+        lock (_syncLock)
+        {
+            _customers[copy.CustomerId] = copy;
+        }
+
+        try
+        {
+            await _credentialRepository.CreateAsync(credential, ct);
+        }
+        catch
+        {
+            // Best-effort rollback so the in-memory store cannot be left with a customer that has
+            // no credentials (the real repository gets this from the single SaveChanges transaction).
+            _customers.TryRemove(copy.CustomerId, out _);
+            throw;
+        }
+
+        return Clone(copy);
     }
 
     public Task<CustomerDto?> GetByIdAsync(Guid customerId, CancellationToken ct = default)

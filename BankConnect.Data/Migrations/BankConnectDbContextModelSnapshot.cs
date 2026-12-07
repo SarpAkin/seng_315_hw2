@@ -28,6 +28,7 @@ namespace BankConnect.Data.Migrations
                         .HasColumnType("char(36)");
 
                     b.Property<decimal>("Balance")
+                        .IsConcurrencyToken()
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
@@ -63,6 +64,27 @@ namespace BankConnect.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Accounts", (string)null);
+                });
+
+            modelBuilder.Entity("BankConnect.Abstractions.Models.CustomerCredentialDto", b =>
+                {
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("CustomerId");
+
+                    b.ToTable("CustomerCredentials", (string)null);
                 });
 
             modelBuilder.Entity("BankConnect.Abstractions.Models.CustomerDto", b =>
@@ -140,6 +162,7 @@ namespace BankConnect.Data.Migrations
                         .HasColumnType("varchar(36)");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
@@ -172,6 +195,15 @@ namespace BankConnect.Data.Migrations
                         .WithMany()
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BankConnect.Abstractions.Models.CustomerCredentialDto", b =>
+                {
+                    b.HasOne("BankConnect.Abstractions.Models.CustomerDto", null)
+                        .WithOne()
+                        .HasForeignKey("BankConnect.Abstractions.Models.CustomerCredentialDto", "CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 #pragma warning restore 612, 618

@@ -25,6 +25,31 @@ public class CustomerRepository : ICustomerRepository
         return customer;
     }
 
+    public async Task<CustomerDto> CreateWithCredentialsAsync(
+        CustomerDto customer,
+        CustomerCredentialDto credential,
+        CancellationToken ct = default)
+    {
+        if (credential.CustomerId != customer.CustomerId)
+        {
+            throw new ArgumentException(
+                "Credential CustomerId must match the customer CustomerId.",
+                nameof(credential));
+        }
+
+        // Both entities are added to the same context, so the single SaveChangesAsync call below
+        // runs inside one implicit transaction: either both rows are persisted or neither is.
+        _context.Customers.Add(customer);
+        _context.CustomerCredentials.Add(credential);
+
+        await _context.SaveChangesAsync(ct);
+
+        _context.Entry(customer).State = EntityState.Detached;
+        _context.Entry(credential).State = EntityState.Detached;
+
+        return customer;
+    }
+
     public Task<CustomerDto?> GetByIdAsync(Guid customerId, CancellationToken ct = default)
     {
         return _context.Customers
