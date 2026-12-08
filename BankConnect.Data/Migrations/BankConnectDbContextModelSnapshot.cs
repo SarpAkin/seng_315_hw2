@@ -189,6 +189,20 @@ namespace BankConnect.Data.Migrations
                     b.ToTable("Transactions", (string)null);
                 });
 
+            modelBuilder.Entity("BankConnect.Data.SeedHistory", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime>("AppliedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("SeedHistory", (string)null);
+                });
+
             modelBuilder.Entity("BankConnect.Abstractions.Models.AccountDto", b =>
                 {
                     b.HasOne("BankConnect.Abstractions.Models.CustomerDto", null)

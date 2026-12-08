@@ -101,7 +101,11 @@ ConnectionStrings__DefaultConnection="Server=localhost;Port=3306;Database=bankco
 
 The seeder is idempotent: it looks records up by email, IBAN, and idempotency key, so re-running it
 skips rows that already exist. It refuses to run when the connection string is missing or still
-contains `PLACEHOLDER_`.
+contains `PLACEHOLDER_`. After a successful run it writes a `demo-data-v1` row to the `SeedHistory`
+table; later runs apply migrations, see the marker, and exit immediately without the demo lookups.
+To force a re-seed of changed demo data, bump the marker name in `BankConnect.Seeder/Program.cs`
+(for example `demo-data-v2`) or delete the `SeedHistory` row. The Docker local stack seeds
+automatically; the manual command above is only needed when running the API from source.
 
 ### Start the SOAP API server without a database
 For demos or local development without MariaDB, enable the in-memory repository stubs:
@@ -132,8 +136,18 @@ script list and the `VITE_SOAP_BASE_URL` override. In the Docker stack below, th
 into the API image and served from the same origin, so no separate frontend server is needed.
 
 ### Run the full stack with Docker
-The root `Dockerfile` has one `runtime` target that serves both the SPA and the SOAP endpoints, plus
-a one-shot `seeder` target. `frontend-build` is only a Docker build stage; it compiles the SPA into
+The compose setup is split by concern into three files, so the same API image serves both a
+database-backed local stack and a database-less deployment:
+
+- `docker-compose.yml` — API only (deployment / shared base). Defaults to `Data__UseInMemoryStubs=true`
+  so `docker compose up --build` runs with no database.
+- `docker-compose.db.yml` — MariaDB plus the named `mariadb-data` volume, usable on its own.
+- `docker-compose.seed.yml` — the one-shot seeder plus the local API wiring; it forces
+  `Data__UseInMemoryStubs=false`, points the containers at `Server=mariadb`, and makes the API wait
+  for the health-checked database and the completed seed.
+
+The root `Dockerfile` has a `runtime` target that serves both the SPA and the SOAP endpoints, plus a
+one-shot `seeder` target. `frontend-build` is only a Docker build stage; it compiles the SPA into
 the API image's `wwwroot` and does not run as a service.
 
 ```bash
@@ -141,22 +155,32 @@ cp .env.example .env
 # Generate a JWT signing key and paste it into Auth__Jwt__SigningKey in .env
 # (the API fails fast in Production without a real key):
 openssl rand -base64 48
-docker compose up --build
+
+# Local full stack: DB + migrations/seed + API
+docker compose -f docker-compose.yml -f docker-compose.db.yml -f docker-compose.seed.yml up --build
 ```
 
 Open `http://localhost:5080` for the SPA and the three WSDLs at
 `http://localhost:5080/{CustomerService|AccountService|TransferService}.svc?wsdl`. Log in with
 `ada.lovelace@example.com` or `grace.hopper@example.com` and the demo password `Demo1234!`. The
-compose stack applies migrations and seeds those customers plus their credentials before the API
+local stack applies migrations and seeds those customers plus their credentials before the API
 starts.
 
 - The API container connects with `Server=mariadb`, built from the `MARIADB_*` values in `.env`.
   Host-side `dotnet run` keeps using the `ConnectionStrings__DefaultConnection` value with
   `Server=localhost`; do not reuse that value inside Docker.
+- The seeder is a dependency, so it still starts on every local `up`, but once the `SeedHistory`
+  `demo-data-v1` marker exists it applies pending migrations and exits immediately.
 - `Messaging__UseInMemoryStubs` defaults to `true` in compose, so Azure Service Bus is not needed.
   Set it to `false` only together with a real `ServiceBus__ConnectionString`.
-- `docker compose down -v` removes the MariaDB volume and therefore the demo data; the next
-  `docker compose up` recreates and reseeds the database.
+- `docker compose -f docker-compose.yml -f docker-compose.db.yml -f docker-compose.seed.yml down -v`
+  removes the MariaDB volume (and with it the demo data and the seed marker); the next `up`
+  recreates and reseeds the database.
+- Database only (for host-side `dotnet run` against `localhost`):
+  `docker compose -f docker-compose.db.yml up -d`.
+- Deployment (API only, in-memory stubs): `docker compose up --build`. For a deployment backed by an
+  external MariaDB, set `Data__UseInMemoryStubs=false` and provide a `ConnectionStrings__DefaultConnection`.
+  Schema migrations for that external database are handled outside this repository.
 - The image build uses the .NET 10 SDK because `global.json` requires it, while the runtime image is
   `aspnet:8.0` and all projects target `net8.0`. The runtime stays on .NET 8 because Pomelo 9 pins
   EF Core 9 and there is no Pomelo 10 release.

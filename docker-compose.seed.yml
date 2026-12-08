@@ -1,0 +1,24 @@
+name: bankconnect
+
+services:
+  api:
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      seeder:
+        condition: service_completed_successfully
+    environment:
+      Data__UseInMemoryStubs: "false"
+      ConnectionStrings__DefaultConnection: "Server=mariadb;Port=3306;Database=${MARIADB_DATABASE:-bankconnect};User=${MARIADB_USER:-bankconnect};Password=${MARIADB_PASSWORD:-bankconnect}"
+
+  seeder:
+    build:
+      context: .
+      target: seeder
+    container_name: bankconnect-seeder
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__DefaultConnection: "Server=mariadb;Port=3306;Database=${MARIADB_DATABASE:-bankconnect};User=${MARIADB_USER:-bankconnect};Password=${MARIADB_PASSWORD:-bankconnect}"
+    restart: "no"

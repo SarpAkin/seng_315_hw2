@@ -1,58 +1,21 @@
 name: bankconnect
 
 services:
-  mariadb:
-    image: docker.io/library/mariadb:11.4
-    container_name: bankconnect-mariadb
-    restart: unless-stopped
-    environment:
-      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
-      MARIADB_DATABASE: ${MARIADB_DATABASE}
-      MARIADB_USER: ${MARIADB_USER}
-      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
-    ports:
-      - "${MARIADB_PORT:-3306}:3306"
-    volumes:
-      - mariadb-data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
-
-  seeder:
-    build:
-      context: .
-      target: seeder
-    container_name: bankconnect-seeder
-    depends_on:
-      mariadb:
-        condition: service_healthy
-    environment:
-      ConnectionStrings__DefaultConnection: "Server=mariadb;Port=3306;Database=${MARIADB_DATABASE:-bankconnect};User=${MARIADB_USER:-bankconnect};Password=${MARIADB_PASSWORD:-bankconnect}"
-    restart: "no"
-
   api:
     build:
       context: .
       target: runtime
     container_name: bankconnect-api
     restart: unless-stopped
-    depends_on:
-      seeder:
-        condition: service_completed_successfully
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:5080
-      Data__UseInMemoryStubs: "false"
+      # Deployment defaults to stubs so the API runs without a database.
+      Data__UseInMemoryStubs: "${Data__UseInMemoryStubs:-true}"
       Messaging__UseInMemoryStubs: "${Messaging__UseInMemoryStubs:-true}"
-      ConnectionStrings__DefaultConnection: "Server=mariadb;Port=3306;Database=${MARIADB_DATABASE:-bankconnect};User=${MARIADB_USER:-bankconnect};Password=${MARIADB_PASSWORD:-bankconnect}"
+      ConnectionStrings__DefaultConnection: "${ConnectionStrings__DefaultConnection:-}"
       Auth__Jwt__SigningKey: "${Auth__Jwt__SigningKey:-}"
       ServiceBus__ConnectionString: "${ServiceBus__ConnectionString:-}"
       ServiceBus__TransferQueueName: "${ServiceBus__TransferQueueName:-transfer-requests}"
     ports:
       - "${API_PORT:-5080}:5080"
-
-volumes:
-  mariadb-data:

@@ -14,6 +14,8 @@ public static class Program
 {
     private const string ConnectionStringEnvironmentVariable = "ConnectionStrings__DefaultConnection";
 
+    private const string SeedMarkerName = "demo-data-v1";
+
     private static readonly Guid AdaCustomerId = Guid.Parse("a0000000-0000-0000-0000-000000000001");
     private static readonly Guid GraceCustomerId = Guid.Parse("a0000000-0000-0000-0000-000000000002");
 
@@ -47,6 +49,12 @@ public static class Program
 
         Console.WriteLine("Applying migrations...");
         await db.Database.MigrateAsync();
+
+        if (await db.SeedHistory.AnyAsync(s => s.Name == SeedMarkerName))
+        {
+            Console.WriteLine("Demo data already seeded; skipping.");
+            return 0;
+        }
 
         var now = DateTime.UtcNow;
         var passwordHasher = new PasswordHasher<CustomerCredentialDto>();
@@ -118,6 +126,13 @@ public static class Program
             "FAILED",
             "Insufficient funds",
             now.AddDays(-1));
+
+        db.SeedHistory.Add(new SeedHistory
+        {
+            Name = SeedMarkerName,
+            AppliedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
 
         Console.WriteLine("Seeding finished.");
         return 0;

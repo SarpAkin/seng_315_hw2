@@ -23,6 +23,8 @@ public class BankConnectDbContext : DbContext
 
     public DbSet<CustomerCredentialDto> CustomerCredentials => Set<CustomerCredentialDto>();
 
+    public DbSet<SeedHistory> SeedHistory => Set<SeedHistory>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -85,6 +87,14 @@ public class BankConnectDbContext : DbContext
             entity.HasIndex(t => t.FromIban);
             entity.HasIndex(t => t.ToIban);
             entity.HasIndex(t => t.CreatedAt);
+        });
+
+        modelBuilder.Entity<SeedHistory>(entity =>
+        {
+            entity.ToTable("SeedHistory");
+            entity.HasKey(s => s.Name);
+            entity.Property(s => s.Name).HasMaxLength(100).IsRequired().ValueGeneratedNever();
+            entity.Property(s => s.AppliedAt).IsRequired();
         });
     }
 }

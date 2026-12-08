@@ -60,7 +60,7 @@ signs in with the same credentials.
 
 The demo list in the UI covers both data modes and uses the shared demo password `Demo1234!`:
 
-- MariaDB seeder (`docker compose up --build`, or `BankConnect.Seeder`): `ada.lovelace@example.com`
+- MariaDB seeder (`docker compose -f docker-compose.yml -f docker-compose.db.yml -f docker-compose.seed.yml up --build`, or `BankConnect.Seeder`): `ada.lovelace@example.com`
   and `grace.hopper@example.com`.
 - In-memory stubs (`Data__UseInMemoryStubs=true`): `ayse.yilmaz@bankconnect.example` and
   `mehmet.kaya@bankconnect.example`.

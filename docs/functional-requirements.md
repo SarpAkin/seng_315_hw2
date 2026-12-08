@@ -82,7 +82,7 @@ Endpoint: `/TransferService.svc` (`http://bankconnect.example/transfer`)
 
 | ID | Requirement | Description & Expected Behavior |
 | --- | --- | --- |
-| **FR-OPS-01** | **Idempotent Database Migration & Seeding** | `BankConnect.Seeder` shall apply committed EF Core migrations to MariaDB and idempotently seed demo customers (`Ada Lovelace`, `Grace Hopper`), multi-currency accounts (`TRY`, `USD`, `EUR`), and sample `COMPLETED`, `PENDING`, and `FAILED` transactions without duplicating existing rows. |
+| **FR-OPS-01** | **Idempotent Database Migration & Seeding** | `BankConnect.Seeder` shall apply committed EF Core migrations to MariaDB and idempotently seed demo customers (`Ada Lovelace`, `Grace Hopper`), multi-currency accounts (`TRY`, `USD`, `EUR`), and sample `COMPLETED`, `PENDING`, and `FAILED` transactions without duplicating existing rows. After a successful run it shall record a `demo-data-v1` marker in the `SeedHistory` table; subsequent runs apply pending migrations, detect the marker, and exit without repeating the demo lookups. |
 | **FR-OPS-02** | **Configurable Stub vs. Real Backends** | The API shall support toggling between real MariaDB (`Data:UseInMemoryStubs=false`) and pre-seeded in-memory data stubs (`Data:UseInMemoryStubs=true`), and between Azure Service Bus (`Messaging:UseInMemoryStubs=false`) and the logging publisher stub (`Messaging:UseInMemoryStubs=true`). It shall reject the invalid combination `Data:UseInMemoryStubs=true` + `Messaging:UseInMemoryStubs=false` at startup. |
 
 ---
