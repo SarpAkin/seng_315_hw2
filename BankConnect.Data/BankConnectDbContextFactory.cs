@@ -23,7 +23,10 @@ public sealed class BankConnectDbContextFactory : IDesignTimeDbContextFactory<Ba
         }
 
         var options = new DbContextOptionsBuilder<BankConnectDbContext>()
-            .UseMySql(connectionString, BankConnectDataDefaults.ServerVersion)
+            .UseMySql(
+                connectionString,
+                BankConnectDataDefaults.ServerVersion,
+                mysql => mysql.EnableRetryOnFailure())
             .Options;
 
         return new BankConnectDbContext(options);

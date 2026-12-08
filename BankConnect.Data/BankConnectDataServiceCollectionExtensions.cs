@@ -35,7 +35,10 @@ public static class BankConnectDataServiceCollectionExtensions
         }
 
         services.AddDbContext<BankConnectDbContext>(options =>
-            options.UseMySql(connectionString, BankConnectDataDefaults.ServerVersion));
+            options.UseMySql(
+                connectionString,
+                BankConnectDataDefaults.ServerVersion,
+                mysql => mysql.EnableRetryOnFailure()));
 
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<ICustomerCredentialRepository, CustomerCredentialRepository>();
