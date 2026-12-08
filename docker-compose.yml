@@ -12,6 +12,7 @@ services:
       ASPNETCORE_URLS: http://+:5080
       # Deployment defaults to stubs so the API runs without a database.
       Data__UseInMemoryStubs: "${Data__UseInMemoryStubs:-true}"
+      Data__Provider: "${Data__Provider:-MariaDb}"
       Messaging__UseInMemoryStubs: "${Messaging__UseInMemoryStubs:-true}"
       ConnectionStrings__DefaultConnection: "${ConnectionStrings__DefaultConnection:-}"
       Auth__Jwt__SigningKey: "${Auth__Jwt__SigningKey:-}"

@@ -34,21 +34,32 @@ public static class Program
 
         if (string.IsNullOrWhiteSpace(connectionString)){
             Console.Error.WriteLine(
-                $"Missing '{ConnectionStringEnvironmentVariable}'. Set it to a real MariaDB connection string before seeding, for example:");
+                $"Missing '{ConnectionStringEnvironmentVariable}'. Set it to a real database connection string before seeding, for example:");
             Console.Error.WriteLine(
                 $"  {ConnectionStringEnvironmentVariable}=\"Server=localhost;Port=3306;Database=bankconnect;User=bankconnect;Password=bankconnect\" dotnet run --project BankConnect.Seeder");
             return 1;
         }
 
         if (connectionString.StartsWith("PLACEHOLDER_", StringComparison.OrdinalIgnoreCase)){
-            Console.Error.WriteLine($"'{ConnectionStringEnvironmentVariable}' still contains the placeholder value. Supply a real MariaDB connection string.");
+            Console.Error.WriteLine($"'{ConnectionStringEnvironmentVariable}' still contains the placeholder value. Supply a real database connection string.");
             return 1;
         }
 
-        await using var db = new BankConnectDbContextFactory().CreateDbContext(Array.Empty<string>());
+        var provider = BankConnectDbContextFactory.ParseProvider(
+            Environment.GetEnvironmentVariable("Data__Provider"));
 
-        Console.WriteLine("Applying migrations...");
-        await db.Database.MigrateAsync();
+        await using var db = BankConnectDbContextFactory.CreateDbContext(connectionString, provider);
+
+        if (provider == BankConnectDatabaseProvider.SqlServer)
+        {
+            Console.WriteLine("Ensuring SQL Server schema...");
+            await db.Database.EnsureCreatedAsync();
+        }
+        else
+        {
+            Console.WriteLine("Applying migrations...");
+            await db.Database.MigrateAsync();
+        }
 
         if (await db.SeedHistory.AnyAsync(s => s.Name == SeedMarkerName))
         {

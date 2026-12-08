@@ -9,6 +9,7 @@ services:
         condition: service_completed_successfully
     environment:
       Data__UseInMemoryStubs: "false"
+      Data__Provider: "MariaDb"
       ConnectionStrings__DefaultConnection: "Server=mariadb;Port=3306;Database=${MARIADB_DATABASE:-bankconnect};User=${MARIADB_USER:-bankconnect};Password=${MARIADB_PASSWORD:-bankconnect}"
 
   seeder:
@@ -20,5 +21,6 @@ services:
       mariadb:
         condition: service_healthy
     environment:
+      Data__Provider: "MariaDb"
       ConnectionStrings__DefaultConnection: "Server=mariadb;Port=3306;Database=${MARIADB_DATABASE:-bankconnect};User=${MARIADB_USER:-bankconnect};Password=${MARIADB_PASSWORD:-bankconnect}"
     restart: "no"

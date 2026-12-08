@@ -89,6 +89,23 @@ ConnectionStrings__DefaultConnection="Server=localhost;Port=3306;Database=bankco
 If the connection string is missing or still contains the `PLACEHOLDER_` value, startup fails with
 a clear `InvalidOperationException`.
 
+### Database provider (MariaDB or Azure SQL)
+MariaDB is the default and uses the committed EF migrations. To use Azure SQL, create an empty
+database and set:
+
+```bash
+Data__Provider=SqlServer
+ConnectionStrings__DefaultConnection="Server=tcp:<server>.database.windows.net,1433;Initial Catalog=...;..."
+```
+
+Run the seeder once before starting the API; it also inserts the demo data. The SQL Server path
+uses `EnsureCreatedAsync`, so it creates the schema only in an empty database and does not keep a
+migration history. Existing MariaDB migrations remain unchanged.
+
+An Azure SQL connection string normally needs `Encrypt=True`; for Entra ID authentication add
+`Authentication=Active Directory Default`. In Compose `.env` files, Compose interpolates `$` even
+inside double quotes, so wrap values containing `$` in single quotes or escape each `$` as `$$`.
+
 ### Seed demo data (optional)
 `BankConnect.Seeder` is a small console app that references the Data layer, applies the committed
 migrations, and inserts a few demo customers, accounts, and transactions. It reads the same

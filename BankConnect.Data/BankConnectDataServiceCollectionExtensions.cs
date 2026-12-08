@@ -7,8 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BankConnect.Data;
 
 /// <summary>
-/// Registers the EF Core data layer against MariaDB. Call this when the API is not running with
-/// the in-memory stub switch enabled.
+/// Registers the EF Core data layer against MariaDB or Azure SQL. Call this when the API is not
+/// running with the in-memory stub switch enabled.
 /// </summary>
 public static class BankConnectDataServiceCollectionExtensions
 {
@@ -30,15 +30,14 @@ public static class BankConnectDataServiceCollectionExtensions
         {
             throw new InvalidOperationException(
                 "Connection string 'ConnectionStrings:DefaultConnection' still contains the placeholder value. " +
-                "Supply a real MariaDB connection string through ConnectionStrings__DefaultConnection, or set " +
+                "Supply a real MariaDB or Azure SQL connection string through ConnectionStrings__DefaultConnection, or set " +
                 "Data:UseInMemoryStubs=true to run against the in-memory stubs.");
         }
 
+        var provider = BankConnectDbContextFactory.ParseProvider(configuration["Data:Provider"]);
+
         services.AddDbContext<BankConnectDbContext>(options =>
-            options.UseMySql(
-                connectionString,
-                BankConnectDataDefaults.ServerVersion,
-                mysql => mysql.EnableRetryOnFailure()));
+            BankConnectDbContextFactory.Configure(options, connectionString, provider));
 
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<ICustomerCredentialRepository, CustomerCredentialRepository>();
