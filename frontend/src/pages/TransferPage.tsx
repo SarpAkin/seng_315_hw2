@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { getAccountsByCustomer, getBalance } from '../api/accountService'
+import { getAccountsByCustomer } from '../api/accountService'
 import { describeError } from '../api/errors'
 import { transferMoney } from '../api/transferService'
-import type { Account, Balance, TransferResult } from '../api/types'
+import type { Account, TransferResult } from '../api/types'
 import { useSession } from '../auth/SessionContext'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
@@ -38,9 +38,7 @@ export function TransferPage() {
   const [amount, setAmount] = useState('')
   const [description, setDescription] = useState('')
   const [idempotencyKey, setIdempotencyKey] = useState(() => createId())
-  const [destination, setDestination] = useState<Balance | null>(null)
   const [destinationError, setDestinationError] = useState<FaultDetails | null>(null)
-  const [checkingDestination, setCheckingDestination] = useState(false)
   const [error, setError] = useState<FaultDetails | null>(null)
   const [pending, setPending] = useState(false)
   const [result, setResult] = useState<TransferResult | null>(null)
@@ -93,28 +91,32 @@ export function TransferPage() {
   )
   const sourceCurrency = sourceAccount?.currency ?? ''
 
-  const destinationCurrencyMismatch =
-    Boolean(destination && sourceCurrency) &&
-    normalizeCurrency(destination?.currency ?? '') !== normalizeCurrency(sourceCurrency)
-  const destinationNotActive = Boolean(destination) && destination?.status.toUpperCase() !== 'ACTIVE'
+  const normalizedToIban = normalizeIban(toIban)
+  const ownDestination =
+    normalizedToIban && normalizedToIban !== normalizeIban(fromIban)
+      ? accounts.find((account) => normalizeIban(account.iban) === normalizedToIban) ?? null
+      : null
 
-  const lookupDestination = async () => {
+  const destinationCurrencyMismatch =
+    Boolean(ownDestination && sourceCurrency) &&
+    normalizeCurrency(ownDestination?.currency ?? '') !== normalizeCurrency(sourceCurrency)
+  const destinationNotActive =
+    Boolean(ownDestination) && ownDestination?.status.toUpperCase() !== 'ACTIVE'
+
+  const validateDestinationOnBlur = () => {
     const normalized = normalizeIban(toIban)
 
     if (!normalized) {
-      setDestination(null)
       setDestinationError(null)
       return
     }
 
     if (!isValidIban(normalized)) {
-      setDestination(null)
       setDestinationError({ code: 'VALIDATION_ERROR', message: 'Enter a valid destination IBAN.' })
       return
     }
 
     if (sourceAccount && normalized === normalizeIban(sourceAccount.iban)) {
-      setDestination(null)
       setDestinationError({
         code: 'VALIDATION_ERROR',
         message: 'Source and destination IBANs must be different.',
@@ -122,22 +124,13 @@ export function TransferPage() {
       return
     }
 
-    setCheckingDestination(true)
     setDestinationError(null)
-
-    try {
-      setDestination(await getBalance(normalized))
-    } catch (caught) {
-      setDestination(null)
-      setDestinationError(describeError(caught))
-    } finally {
-      setCheckingDestination(false)
-    }
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
+    setDestinationError(null)
 
     if (!sourceAccount) {
       setError({ code: 'VALIDATION_ERROR', message: 'Select a source account.' })
@@ -163,44 +156,22 @@ export function TransferPage() {
       return
     }
 
-    let resolvedDestination = destination
-
-    if (!resolvedDestination || normalizeIban(resolvedDestination.iban) !== normalizeIban(toIban)) {
-      setCheckingDestination(true)
-      setDestinationError(null)
-
-      try {
-        resolvedDestination = await getBalance(normalizeIban(toIban))
-        setDestination(resolvedDestination)
-      } catch (caught) {
-        setDestinationError(describeError(caught))
+    if (ownDestination) {
+      if (normalizeCurrency(ownDestination.currency) !== normalizeCurrency(sourceCurrency)) {
+        setError({
+          code: 'VALIDATION_ERROR',
+          message: `Destination uses ${ownDestination.currency}, but the source account uses ${sourceCurrency}. Choose a matching account.`,
+        })
         return
-      } finally {
-        setCheckingDestination(false)
       }
-    }
 
-    if (!resolvedDestination) {
-      setError({ code: 'VALIDATION_ERROR', message: 'Destination account could not be verified.' })
-      return
-    }
-
-    if (
-      normalizeCurrency(resolvedDestination.currency) !== normalizeCurrency(sourceCurrency)
-    ) {
-      setError({
-        code: 'VALIDATION_ERROR',
-        message: `Destination uses ${resolvedDestination.currency}, but the source account uses ${sourceCurrency}. Choose a matching account.`,
-      })
-      return
-    }
-
-    if (resolvedDestination.status.toUpperCase() !== 'ACTIVE') {
-      setError({
-        code: 'VALIDATION_ERROR',
-        message: `Destination account status is ${resolvedDestination.status}. Only ACTIVE accounts can receive funds.`,
-      })
-      return
+      if (ownDestination.status.toUpperCase() !== 'ACTIVE') {
+        setError({
+          code: 'VALIDATION_ERROR',
+          message: `Destination account status is ${ownDestination.status}. Only ACTIVE accounts can receive funds.`,
+        })
+        return
+      }
     }
 
     setPending(true)
@@ -227,7 +198,6 @@ export function TransferPage() {
     setToIban('')
     setAmount('')
     setDescription('')
-    setDestination(null)
     setDestinationError(null)
     setError(null)
   }
@@ -305,7 +275,6 @@ export function TransferPage() {
               value={fromIban}
               onChange={(event) => {
                 setFromIban(event.target.value)
-                setDestination(null)
                 setDestinationError(null)
               }}
               hint="Only ACTIVE accounts can send transfers."
@@ -332,24 +301,21 @@ export function TransferPage() {
               value={toIban}
               onChange={(event) => {
                 setToIban(event.target.value)
-                setDestination(null)
                 setDestinationError(null)
               }}
-              onBlur={() => void lookupDestination()}
-              placeholder="TR33 0006 1005 1978 6457 8413 28"
-              hint="The recipient account is checked when this field loses focus."
+              onBlur={validateDestinationOnBlur}
+              placeholder="TR56 0006 1005 1978 6457 8413 28"
+              hint="Enter another account's IBAN. Currency and account status are verified during transfer settlement."
               required
             />
 
-            {checkingDestination ? <Spinner label="Checking destination…" /> : null}
-
-            {destination ? (
+            {ownDestination ? (
               <div className="destination-card" aria-live="polite">
                 <div>
-                  <span className="eyebrow">Recipient</span>
-                  <strong>{destination.currency}</strong>
+                  <span className="eyebrow">Your account</span>
+                  <strong>{ownDestination.currency}</strong>
                 </div>
-                <StatusBadge status={destination.status} />
+                <StatusBadge status={ownDestination.status} />
               </div>
             ) : null}
 
@@ -361,14 +327,14 @@ export function TransferPage() {
 
             {destinationCurrencyMismatch ? (
               <Alert tone="warning">
-                Currency mismatch: destination is {destination?.currency}, source is {sourceCurrency}. The
+                Currency mismatch: destination is {ownDestination?.currency}, source is {sourceCurrency}. The
                 transfer is blocked until they match.
               </Alert>
             ) : null}
 
             {destinationNotActive ? (
               <Alert tone="warning">
-                Destination account status is {destination?.status}; only ACTIVE accounts can receive
+                Destination account status is {ownDestination?.status}; only ACTIVE accounts can receive
                 funds.
               </Alert>
             ) : null}
