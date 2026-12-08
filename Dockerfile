@@ -30,13 +30,13 @@ WORKDIR /app
 EXPOSE 5080
 ENV ASPNETCORE_URLS=http://+:5080
 
+FROM base AS seeder
+COPY --from=backend-build /out/seeder ./
+USER $APP_UID
+ENTRYPOINT ["dotnet", "BankConnect.Seeder.dll"]
+
 FROM base AS runtime
 COPY --from=backend-build /out/api ./
 COPY --from=frontend-build /src/frontend/dist ./wwwroot
 USER $APP_UID
 ENTRYPOINT ["dotnet", "BankConnect.Api.dll"]
-
-FROM base AS seeder
-COPY --from=backend-build /out/seeder ./
-USER $APP_UID
-ENTRYPOINT ["dotnet", "BankConnect.Seeder.dll"]
