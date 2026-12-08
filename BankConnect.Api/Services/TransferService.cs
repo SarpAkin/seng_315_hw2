@@ -1,4 +1,4 @@
- 32,77üs<-*69 542*0"1asqw^',/*-+/ing BankConnect.Abstractions.Interfaces;
+using BankConnect.Abstractions.Interfaces;
 using BankConnect.Abstractions.Models;
 using BankConnect.Api.Auth;
 using BankConnect.Api.Contracts;
