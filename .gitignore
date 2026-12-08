@@ -18,6 +18,7 @@
 
 ## Local environment / secrets
 .env
+scripts/deploy.env
 
 ## OS generated files
 .DS_Store
