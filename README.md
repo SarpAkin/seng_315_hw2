@@ -183,6 +183,10 @@ Open `http://localhost:5080` for the SPA and the three WSDLs at
 local stack applies migrations and seeds those customers plus their credentials before the API
 starts.
 
+- The published host port is configurable: set `API_PORT=443` (or any free port) in `.env` to serve
+  on the HTTPS port. This is still plain HTTP, so terminate TLS in a reverse proxy in front of the
+  API; `API_CONTAINER_PORT` changes the container-side listen port if needed.
+
 - The API container connects with `Server=mariadb`, built from the `MARIADB_*` values in `.env`.
   Host-side `dotnet run` keeps using the `ConnectionStrings__DefaultConnection` value with
   `Server=localhost`; do not reuse that value inside Docker.

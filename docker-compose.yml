@@ -9,7 +9,8 @@ services:
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ASPNETCORE_URLS: http://+:5080
+      # Container-side listen port. Keep it aligned with API_CONTAINER_PORT below.
+      ASPNETCORE_URLS: "http://+:${API_CONTAINER_PORT:-5080}"
       # Deployment defaults to stubs so the API runs without a database.
       Data__UseInMemoryStubs: "${Data__UseInMemoryStubs:-true}"
       Data__Provider: "${Data__Provider:-MariaDb}"
@@ -19,4 +20,6 @@ services:
       ServiceBus__ConnectionString: "${ServiceBus__ConnectionString:-}"
       ServiceBus__TransferQueueName: "${ServiceBus__TransferQueueName:-transfer-requests}"
     ports:
-      - "${API_PORT:-5080}:5080"
+      # API_PORT is the published host port (for example 443); the container listens on
+      # API_CONTAINER_PORT. Publishing 443 here is plain HTTP, so terminate TLS in front of the API.
+      - "${API_PORT:-5080}:${API_CONTAINER_PORT:-5080}"
