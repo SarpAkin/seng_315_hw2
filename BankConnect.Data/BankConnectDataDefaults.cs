@@ -14,5 +14,7 @@ internal static class BankConnectDataDefaults
 
     public const string PlaceholderPrefix = "PLACEHOLDER_";
 
+    public const int CommandTimeoutSeconds = 300;
+
     public static ServerVersion ServerVersion { get; } = new MariaDbServerVersion(new Version(10, 11, 0));
 }

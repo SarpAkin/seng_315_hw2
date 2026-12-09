@@ -47,14 +47,22 @@ public sealed class BankConnectDbContextFactory : IDesignTimeDbContextFactory<Ba
     {
         if (provider == BankConnectDatabaseProvider.SqlServer)
         {
-            options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure());
+            options.UseSqlServer(connectionString, sql =>
+            {
+                sql.EnableRetryOnFailure();
+                sql.CommandTimeout(BankConnectDataDefaults.CommandTimeoutSeconds);
+            });
         }
         else
         {
             options.UseMySql(
                 connectionString,
                 BankConnectDataDefaults.ServerVersion,
-                mysql => mysql.EnableRetryOnFailure());
+                mysql =>
+                {
+                    mysql.EnableRetryOnFailure();
+                    mysql.CommandTimeout(BankConnectDataDefaults.CommandTimeoutSeconds);
+                });
         }
     }
 
